@@ -1585,7 +1585,10 @@ const parcelaRouter = router({
   baixar: protectedProcedure
     .input(z.object({
       parcelaId:      z.number(),
-      contaId:        z.number(),
+      // null só para 'financiamento': a parte que o banco financiador paga
+      // direto ao distribuidor não passa por conta da Atom (mesma regra do
+      // título do kit criado na importação da proposta).
+      contaId:        z.number().nullable(),
       dataPagamento:  z.string(),  // YYYY-MM-DD
       valorPago:      z.number().positive(),
       juros:          z.number().min(0).default(0),
@@ -1607,6 +1610,9 @@ const parcelaRouter = router({
       if (!parcela) throw new TRPCError({ code: 'NOT_FOUND', message: 'Parcela não encontrada' })
       if (parcela.status === 'PAGA') throw new TRPCError({ code: 'BAD_REQUEST', message: 'Parcela já está paga' })
       if (parcela.status === 'CANCELADA') throw new TRPCError({ code: 'BAD_REQUEST', message: 'Parcela cancelada não pode ser baixada' })
+      if (input.contaId === null && input.formaPagamento !== 'financiamento') {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Informe a conta bancária da baixa.' })
+      }
 
       await verificarPeriodoAberto(ctx.db, empId, input.dataPagamento)
 
