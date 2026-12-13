@@ -199,7 +199,7 @@ const planoContasRouter = router({
     .input(z.object({
       codigo: z.string().min(1),
       nome:   z.string().min(1),
-      tipo:   z.enum(['RECEITA', 'DESPESA', 'FINANCEIRO']),
+      tipo:   z.enum(['RECEITA', 'DESPESA', 'FINANCEIRO', 'TRANSFERENCIA']),
       paiId:  z.number().nullish(),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -219,7 +219,7 @@ const planoContasRouter = router({
       id:     z.number(),
       codigo: z.string().min(1),
       nome:   z.string().min(1),
-      tipo:   z.enum(['RECEITA', 'DESPESA', 'FINANCEIRO']),
+      tipo:   z.enum(['RECEITA', 'DESPESA', 'FINANCEIRO', 'TRANSFERENCIA']),
       paiId:  z.number().nullish(),
     }))
     .mutation(async ({ ctx, input }) => {
