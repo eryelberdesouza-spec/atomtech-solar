@@ -232,6 +232,13 @@ Feito pelo Claude via API (`fin.conciliacao.*`), perguntando ao usuário em lote
 - **Sócios no Pix "RET" do Sicoob**: o apelido aprendido pela conciliação associava cada CPF mascarado ao sócio errado (lançamentos de out/nov corrigidos). Antes de atribuir uma retirada, conferir os dígitos do CPF mascarado contra o cadastro em `fin_pessoa`.
 - `fin.planoContas.create/update` passou a aceitar `TRANSFERENCIA` (a tela já oferecia e o servidor recusava).
 - **Venda financiada**: `fin.parcela.baixar` aceita `contaId: null` só com `formaPagamento: 'financiamento'` — a parte que o banco paga direto ao distribuidor fica sem conta, como o título do kit. Caso Elida (AT-2026-11325, Revolution Energia): R$ 18.750 = 13.473,94 (kit, sem conta) + 2 × 2.638,03 de serviço; antes estavam baixados no Sicoob sem entrar no banco.
+- **LEMBRAR O USUÁRIO quando começar a revisão de jan–out/2026** (ele pediu em 13/12):
+  1. Planilha `H:\Meu Drive\1. ADMINISTRATIVO\9. FUNCIONALISMO\Pagamentos Funcionários-2026.xlsx`, aba Pagamentos 2026, **linhas 34, 36, 56–62, 83, 84, 107–112** (um colaborador, mar/abr/jul): pagas na planilha, sem lançamento no AGF e sem linha de extrato pendente. Provável que estejam entre os títulos sem pessoa do importador antigo de OFX ("Importado via OFX") — procurar lá antes de lançar, para não duplicar.
+  2. Linha 212 da mesma planilha é duplicata da 210 (o usuário corrige a planilha).
+  3. Transferência de R$ 750 (Inter→Sicoob, 02/01) contada em dobro.
+  4. Apelido antigo em `fin_pessoa_alias` que trocava os sócios no Pix "RET" — conferir/limpar.
+  5. Deixados em aberto de propósito: processo Impetus (Pix Caixa R$ 12.081,56 em 17/11 e Impetus R$ 2.682,91 em 10/12), boleto NF 27437 R$ 311,84 (27/11), Ana Cláudia R$ 79,99 (09/11).
+- Dezembro da planilha de funcionários lançado em 05/12 e 13/12 (títulos em aberto, plano Pagamento Prestadores, observação com o nº da linha). Método de trabalho: lançar o inequívoco e perguntar o resto em lotes numerados com data e sugestão; valor diferente do título → sempre perguntar.
 - Padrões achados: cliente pagando pela conta de terceiro (e parcelado por limite diário de Pix), prestador recebendo em conta de parente ou de outra empresa — por isso nome/CPF do Pix nem sempre batem com o título e é preciso perguntar —, e **baixa manual feita no AGF sem linha de extrato**, que fazia o mesmo dinheiro contar duas vezes (um Pix ligado a dois títulos; parcela baixada no Sicoob que na verdade entrou no Inter).
 
 ## Responsável da proposta + alerta de vencimento por WhatsApp (2026-10-29)
