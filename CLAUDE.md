@@ -226,6 +226,14 @@ Queixa do usuário: tela "confusa e difícil" + erro `(intermediate value)…[a]
 - Produção em 20/11: Sicoob 141 prontas / 169 escolher / 43 sem / 1 agendada; Inter 57 / 67 / 9.
 - **Manual para a equipe** (artifact): https://claude.ai/artifact/HzhyRHKVGrbxCPhA4TrKav — atualizar se a tela mudar.
 
+### Lançamentos nov–dez/2026 pelos extratos (13/12/2026, commits `8aa9ac1`, `a24434b`)
+Feito pelo Claude via API (`fin.conciliacao.*`), perguntando ao usuário em lotes numerados só o que tinha dúvida. Nov/dez zerados, exceto: Pix Caixa R$ 12.081,56 (17/11) e Impetus R$ 2.682,91 (10/12) — **processo judicial Impetus (pendência 2025), usuário vai definir o lançamento**; boleto NF 27437 R$ 311,84 (27/11, a confirmar); Ana Cláudia R$ 79,99 (09/11, usuário confere). Linhas de jan–out (Sicoob ~209, Inter ~115) ficaram para depois, junto com a planilha de conferência.
+- **Categorias novas**: `2.7 Compras no Cartão de Crédito` (fatura/antecipação — antes ia para Empréstimos), `2.5.5 Verbas de Relacionamento` (refeições/mercado; usuário quer fixar um valor mensal no futuro), `4 SÓCIOS › 4.1 Distribuição de Lucros` (tipo TRANSFERENCIA = fora do DRE). Retiradas dos sócios ("RETIRADA SÓCIO", Pix "RET") = Distribuição de Lucros; os "PROLABORE" de jan/fev continuam em Salários (decisão do usuário). Débito "DÉB.CONV.DEMAIS EMPRESAS" do Sicoob = **cotas de consórcio** (2 de ferramentas ~R$ 177 + 1 de veículo ~R$ 1.300) → Consórcio, Seguros — mas o de R$ 2.569,03 em 11/12 era **fatura do cartão**. Todos os antigos foram reclassificados.
+- **Sócios no Pix "RET" do Sicoob**: o apelido aprendido pela conciliação associava cada CPF mascarado ao sócio errado (lançamentos de out/nov corrigidos). Antes de atribuir uma retirada, conferir os dígitos do CPF mascarado contra o cadastro em `fin_pessoa`.
+- `fin.planoContas.create/update` passou a aceitar `TRANSFERENCIA` (a tela já oferecia e o servidor recusava).
+- **Venda financiada**: `fin.parcela.baixar` aceita `contaId: null` só com `formaPagamento: 'financiamento'` — a parte que o banco paga direto ao distribuidor fica sem conta, como o título do kit. Caso Elida (AT-2026-11325, Revolution Energia): R$ 18.750 = 13.473,94 (kit, sem conta) + 2 × 2.638,03 de serviço; antes estavam baixados no Sicoob sem entrar no banco.
+- Padrões achados: cliente pagando pela conta de terceiro (e parcelado por limite diário de Pix), prestador recebendo em conta de parente ou de outra empresa — por isso nome/CPF do Pix nem sempre batem com o título e é preciso perguntar —, e **baixa manual feita no AGF sem linha de extrato**, que fazia o mesmo dinheiro contar duas vezes (um Pix ligado a dois títulos; parcela baixada no Sicoob que na verdade entrou no Inter).
+
 ## Responsável da proposta + alerta de vencimento por WhatsApp (2026-10-29)
 
 Pedido do usuário: "muitas vezes perdemos os prazos". Proposta em rascunho/enviada vira `expirada` sozinha quando `data_validade` passa, e ninguém era avisado fora do painel.
