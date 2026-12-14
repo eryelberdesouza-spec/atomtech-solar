@@ -4,6 +4,7 @@
 // Métodos: margem sobre custo | margem sobre venda
 // ═══════════════════════════════════════════════════════════════════
 
+import { NOME_ITEM_CUSTO } from '../lib/itensCusto'
 import type {
   PricingInput,
   PricingResult,
@@ -158,7 +159,7 @@ export function gerarItensCustomizadosPadrao(
       incluso: true,
     },
     {
-      descricao: 'Custo de Projeto de Engenharia',
+      descricao: NOME_ITEM_CUSTO.homologacao,
       tipoCusto: 'fixo',
       valorFixo: custoProjeto,
       margemOverride: null,

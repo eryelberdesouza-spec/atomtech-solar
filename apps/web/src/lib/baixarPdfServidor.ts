@@ -9,6 +9,22 @@
 
 import { API_BASE } from './trpc'
 
+/**
+ * "PROP-AT-2026-11234 - GUSTAVO HENRIQUE CATISANE DINIZ.pdf". Só o código
+ * não ajudava a achar o arquivo depois (pedido do usuário, 2026-12-14).
+ * Tira caracteres que o Windows não aceita em nome de arquivo e limita o
+ * tamanho; sem cliente, fica só o código, como antes.
+ */
+export function nomeArquivoDocumento(prefixo: string, numero: string, cliente?: string | null): string {
+  const nome = String(cliente ?? '')
+    .replace(/[\\/:*?"<>|\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80)
+    .trim()
+  return `${prefixo}-${numero}${nome ? ` - ${nome}` : ''}.pdf`
+}
+
 export async function baixarPdfDoServidor(
   html: string,
   filename: string,

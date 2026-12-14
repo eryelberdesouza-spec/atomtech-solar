@@ -11,9 +11,29 @@ import {
   EmptyState, PageWrapper, C, Input, Select, TextareaNegrito,
 } from '../../components/ui'
 import { ResponsavelPropostaSelect } from '../../components/ResponsavelPropostaSelect'
+
+// Mesma tabela de apps/api/src/lib/itensCusto.ts. Renomeados em 2026-12-14:
+// dois itens se chamavam "projeto de engenharia" e eram coisas diferentes.
+// Propostas antigas guardam o nome antigo no banco — a tela mostra o novo.
+function classificarItemCusto(descricao: string | null | undefined): string {
+  const d = (descricao ?? '').trim()
+  if (d.toLowerCase().includes('kit')) return 'kit'
+  if (d.startsWith('Instalação dos Módulos')) return 'instalacaoModulos'
+  if (d.startsWith('Instalação do Inversor')) return 'instalacaoInversor'
+  if (d === 'Custo de Projeto de Engenharia' || d === 'Projeto e Homologação') return 'homologacao'
+  if (d.startsWith('Custo Administrativo')) return 'administrativo'
+  if (d === 'Projeto de Engenharia' || d === 'Materiais e Ferramental de Instalação') return 'materiais'
+  return 'outro'
+}
+function nomeItemCusto(descricao: string): string {
+  const tipo = classificarItemCusto(descricao)
+  if (tipo === 'homologacao') return 'Projeto e Homologação'
+  if (tipo === 'materiais') return 'Materiais e Ferramental de Instalação'
+  return descricao
+}
 import { abrirPdfNoNavegador, gerarHTML } from '../../lib/gerarPdfBrowser'
 import { abrirPdfServicoNoNavegador, gerarHtmlServico } from '../../lib/gerarPdfServicoBrowser'
-import { baixarPdfDoServidor, baixarContratoDoServidor, enviarContratoParaAssinatura } from '../../lib/baixarPdfServidor'
+import { baixarPdfDoServidor, baixarContratoDoServidor, enviarContratoParaAssinatura, nomeArquivoDocumento } from '../../lib/baixarPdfServidor'
 import { abrirContratoNoNavegador, gerarHtmlContrato } from '../../lib/gerarContratoBrowser'
 import { abrirContratoServicoNoNavegador, gerarHtmlContratoServico } from '../../lib/gerarContratoServicoBrowser'
 
@@ -523,32 +543,37 @@ function TabPrecificacao({ prec, propostaId }: any) {
   const [modoPrecoFinal, setModoPrecoFinal] = useState(false)
 
   const itens: any[] = prec?.itens ?? []
-  const itemKit     = itens.find((i: any) => i.tipoCusto === 'avancado' || (i.descricao && (i.descricao.toLowerCase().includes('material') || i.descricao.toLowerCase().includes('kit'))))
-  const itemInstMod = itens.find((i: any) => i.descricao && (i.descricao.toLowerCase().includes('módulo') || i.descricao.toLowerCase().includes('modulo')))
-  const itemInstInv = itens.find((i: any) => i.descricao && (i.descricao.toLowerCase().includes('inversor') || i.descricao.toLowerCase().includes('micro')) && !i.descricao.toLowerCase().includes('kit'))
-  const itemProjeto = itens.find((i: any) => i.descricao && (i.descricao.toLowerCase().includes('projeto') || i.descricao.toLowerCase().includes('engenhar')))
-
-  const custoKitReal      = Number(itemKit?.custoTotal      ?? prec?.custoTotal ?? 0)
-  const custoInstModReal  = Number(itemInstMod?.custoTotal  ?? 0)
-  const custoInstInvReal  = Number(itemInstInv?.custoTotal  ?? 0)
-  const custoProjetoReal  = Number(itemProjeto?.custoTotal  ?? 0)
+  // Soma por tipo (lib/itensCusto.ts na API): cada campo da edição corresponde
+  // a um tipo, e o que a tela não edita entra como "outros" no total.
+  const somaTipo = (tipo: string) => itens
+    .filter((i: any) => i.incluso !== false && classificarItemCusto(i.descricao) === tipo)
+    .reduce((s: number, i: any) => s + Number(i.custoTotal ?? 0), 0)
+  const valoresReais = {
+    custoKit:                somaTipo('kit') || Number(prec?.custoTotal ?? 0),
+    custoInstalacaoModulos:  somaTipo('instalacaoModulos'),
+    custoInstalacaoInversor: somaTipo('instalacaoInversor'),
+    custoHomologacao:        somaTipo('homologacao'),
+    custoAdministrativo:     somaTipo('administrativo'),
+    custoMateriais:          somaTipo('materiais'),
+  }
+  const custoOutros = somaTipo('outro')
 
   const [form, setForm] = useState({
-    custoKit: custoKitReal, custoInstalacaoModulos: custoInstModReal,
-    custoInstalacaoInversor: custoInstInvReal, custoProjeto: custoProjetoReal,
+    ...valoresReais,
     comissao: Number(prec?.comissaoAplicada ?? 0), margemOverride: Number(prec?.margemAplicada ?? 33),
     precoFinalDireto: '',
   })
   const set = (k: string, v: any) => setForm(f => ({ ...f, [k]: v }))
 
   function abrirEdit() {
-    setForm({ custoKit: custoKitReal, custoInstalacaoModulos: custoInstModReal, custoInstalacaoInversor: custoInstInvReal, custoProjeto: custoProjetoReal, comissao: Number(prec?.comissaoAplicada ?? 0), margemOverride: Number(prec?.margemAplicada ?? 33), precoFinalDireto: '' })
+    setForm({ ...valoresReais, comissao: Number(prec?.comissaoAplicada ?? 0), margemOverride: Number(prec?.margemAplicada ?? 33), precoFinalDireto: '' })
     setModoPrecoFinal(false); setEditando(true)
   }
 
   if (!prec) return <EmptyState icon="💰" title="Precificação não disponível" />
 
-  const custoTotalPreview  = form.custoKit + form.custoInstalacaoModulos + form.custoInstalacaoInversor + form.custoProjeto
+  const custoTotalPreview  = form.custoKit + form.custoInstalacaoModulos + form.custoInstalacaoInversor
+    + form.custoHomologacao + form.custoAdministrativo + form.custoMateriais + custoOutros
   const precoVendaPreview  = custoTotalPreview * (1 + form.margemOverride / 100)
   const comissaoValPreview = precoVendaPreview * (form.comissao / 100)
   const precoFinalPreview  = precoVendaPreview + comissaoValPreview
@@ -568,7 +593,8 @@ function TabPrecificacao({ prec, propostaId }: any) {
       margemParaEnviar = ((precoFinalDiretoNum / custoTotalPreview) - 1) * 100
       comissaoParaEnviar = 0
     }
-    updatePrec.mutate({ propostaId, custoKit: form.custoKit > 0 ? form.custoKit : undefined, custoInstalacaoModulos: form.custoInstalacaoModulos > 0 ? form.custoInstalacaoModulos : undefined, custoInstalacaoInversor: form.custoInstalacaoInversor > 0 ? form.custoInstalacaoInversor : undefined, custoProjeto: form.custoProjeto > 0 ? form.custoProjeto : undefined, comissao: comissaoParaEnviar, margemOverride: margemParaEnviar, descontoAplicado: 0 })
+    // Zero é valor válido (remove o item); só o kit precisa ser positivo.
+    updatePrec.mutate({ propostaId, custoKit: form.custoKit > 0 ? form.custoKit : undefined, custoInstalacaoModulos: form.custoInstalacaoModulos || 0, custoInstalacaoInversor: form.custoInstalacaoInversor || 0, custoHomologacao: form.custoHomologacao || 0, custoAdministrativo: form.custoAdministrativo || 0, custoMateriais: form.custoMateriais || 0, comissao: comissaoParaEnviar, margemOverride: margemParaEnviar, descontoAplicado: 0 } as any)
   }
 
   return (
@@ -589,7 +615,7 @@ function TabPrecificacao({ prec, propostaId }: any) {
                 <p style={{ color: C.textDim, fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.07em', fontWeight: 600, margin: '0 0 8px' }}>Itens de Custo</p>
                 {itens.map((item: any, i: number) => (
                   <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: `1px solid ${C.darkBorder}18` }}>
-                    <span style={{ color: C.textDim, fontSize: 12 }}>{item.descricao}</span>
+                    <span style={{ color: C.textDim, fontSize: 12 }}>{nomeItemCusto(item.descricao)}</span>
                     <span style={{ color: C.textMuted, fontSize: 12, fontFamily: 'monospace' }}>{formatCurrency(item.custoTotal)}</span>
                   </div>
                 ))}
@@ -651,10 +677,17 @@ function TabPrecificacao({ prec, propostaId }: any) {
                   <Input label="Custo do Kit (R$)"          type="number" value={form.custoKit               || ''} onChange={e => set('custoKit',               Number(e.target.value))} />
                   <Input label="Instalação Módulos (R$)"    type="number" value={form.custoInstalacaoModulos  || ''} onChange={e => set('custoInstalacaoModulos',  Number(e.target.value))} placeholder="0" />
                   <Input label="Instalação Inversor (R$)"   type="number" value={form.custoInstalacaoInversor || ''} onChange={e => set('custoInstalacaoInversor', Number(e.target.value))} placeholder="0" />
-                  <Input label="Projeto de Engenharia (R$)" type="number" value={form.custoProjeto            || ''} onChange={e => set('custoProjeto',            Number(e.target.value))} placeholder="0" />
+                  <Input label="Projeto e Homologação (R$)" type="number" value={form.custoHomologacao        || ''} onChange={e => set('custoHomologacao',        Number(e.target.value))} placeholder="0" />
+                  <Input label="Custo Administrativo (R$)"  type="number" value={form.custoAdministrativo     || ''} onChange={e => set('custoAdministrativo',     Number(e.target.value))} placeholder="0" />
+                  <Input label="Materiais e Ferramental de Instalação (R$)" type="number" value={form.custoMateriais || ''} onChange={e => set('custoMateriais', Number(e.target.value))} placeholder="0" />
                   <Input label="Markup (%)"                 type="number" value={form.margemOverride          || ''} onChange={e => set('margemOverride',          Number(e.target.value))} suffix="%" />
                   <Input label="Comissão do Vendedor (%)"   type="number" value={form.comissao               || ''} onChange={e => set('comissao',               Number(e.target.value))} placeholder="0" suffix="%" />
                 </div>
+                {custoOutros > 0 && (
+                  <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
+                    + {formatCurrency(custoOutros)} de outros itens das premissas (não editáveis aqui), já incluídos no custo total.
+                  </p>
+                )}
                 <div style={{ background: `${C.solar}10`, border: `1px solid ${C.solar}30`, borderRadius: 10, padding: '14px 16px' }}>
                   <p style={{ color: C.solar, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', margin: '0 0 10px' }}>Preview do Novo Preço</p>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
@@ -2123,13 +2156,13 @@ function PropostaDetailPageInner() {
       // transborda (ver CLAUDE.md, pendência resolvida em 2026-08-23).
       if (ehServico) {
         const partes = gerarHtmlServico(dadosPdf, { autoPrint: false, serverSide: true })
-        await baixarPdfDoServidor(partes.bodyHtml, `PROP-${numero}.pdf`, {
+        await baixarPdfDoServidor(partes.bodyHtml, nomeArquivoDocumento('PROP', numero, clienteData?.nome), {
           headerTemplate: partes.headerTemplate, footerTemplate: partes.footerTemplate,
           capaHtml: partes.capaHtml,
         })
       } else {
         const partes = gerarHTML(dadosPdf, { autoPrint: false, serverSide: true })
-        await baixarPdfDoServidor(partes.bodyHtml, `PROP-${numero}.pdf`, {
+        await baixarPdfDoServidor(partes.bodyHtml, nomeArquivoDocumento('PROP', numero, clienteData?.nome), {
           headerTemplate: partes.headerTemplate, footerTemplate: partes.footerTemplate,
           capaHtml: partes.capaHtml,
         })
@@ -2202,7 +2235,7 @@ function PropostaDetailPageInner() {
           : gerarHTML(dadosPdf, { autoPrint: false, serverSide: true })
       }
 
-      await baixarContratoDoServidor(contratoHtml, `CONTRATO-${numero}.pdf`, anexo)
+      await baixarContratoDoServidor(contratoHtml, nomeArquivoDocumento('CONTRATO', numero, clienteData?.nome), anexo)
 
       // Assinatura é opcional e vem DEPOIS do download: se a ZapSign falhar,
       // o contrato já está na mão do usuário.

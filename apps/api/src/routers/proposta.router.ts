@@ -29,6 +29,7 @@ import {
   historicoConsumo,
   usuario,
 } from '../db/schema'
+import { classificarItemCusto, NOME_ITEM_CUSTO, type TipoItemCusto } from '../lib/itensCusto'
 import { calcularDimensionamento, calcularIrradiacaoMensal, getTaxaDesempenho, getAreaFatorTelhado } from '../engines/sizing.engine'
 import { calcularFinanceiro } from '../engines/financial.engine'
 import { calcularPrecificacao, gerarItensCustomizadosPadrao } from '../engines/pricing.engine'
@@ -92,14 +93,7 @@ async function gerarNumeroProposta(db: any, empresaId: number): Promise<string> 
   return `AT-${ano}-${mes}${String(proximo).padStart(3, '0')}`
 }
 
-// ─── DESCRICOES DOS ITENS ADICIONAIS (instalação e projeto) ──────────────────
-// O item do KIT tem descrição 'Custo de Material%' — nunca deve ser deletado
-// na edição. Apenas os itens abaixo são substituídos ao editar precificação.
-const DESC_INSTALACAO_MODULOS  = 'Instalação dos Módulos'
-const DESC_INSTALACAO_INVERSOR = 'Instalação do Inversor'
-const DESC_PROJETO             = 'Projeto de Engenharia'
-
-const DESCRICOES_ADICIONAIS = [DESC_INSTALACAO_MODULOS, DESC_INSTALACAO_INVERSOR, DESC_PROJETO]
+// Nomes e identificação dos itens de custo: lib/itensCusto.ts
 
 // Responsável recebe o alerta de vencimento por WhatsApp — tem que ser
 // usuário ativo da mesma empresa, senão o alerta não tem para quem ir.
@@ -1157,7 +1151,7 @@ export const propostaRouter = router({
   // A tabela itemCustoProposta contém dois grupos de itens por proposta:
   //   1. Item do KIT (descricao LIKE 'Custo de Material%', tipoCusto 'avancado')
   //      → NUNCA deve ser deletado na edição. Apenas atualizado se custoKit mudou.
-  //   2. Itens adicionais (Instalação Módulos, Instalação Inversor, Projeto)
+  //   2. Itens editáveis (instalações, homologação, administrativo, materiais)
   //      → PODEM ser deletados e reinseridos na edição.
   //
   // O bug anterior deletava TODOS os itens (inclusive o kit), causando:
@@ -1171,6 +1165,10 @@ export const propostaRouter = router({
       custoKit: z.number().positive().optional(),
       custoInstalacaoModulos: z.number().min(0).optional(),
       custoInstalacaoInversor: z.number().min(0).optional(),
+      custoHomologacao: z.number().min(0).optional(),
+      custoAdministrativo: z.number().min(0).optional(),
+      custoMateriais: z.number().min(0).optional(),
+      /** Nome antigo de custoMateriais (campo "Projeto de Engenharia" da tela). */
       custoProjeto: z.number().min(0).optional(),
       comissao: z.number().min(0).optional(),
       margemOverride: z.number().min(0).max(100).optional(),
@@ -1190,27 +1188,51 @@ export const propostaRouter = router({
         .where(eq(precTable.propostaId, propostaId)).limit(1)
       if (!prec) throw new TRPCError({ code: 'NOT_FOUND', message: 'Precificação não encontrada' })
 
-      // Carrega itens atuais para calcular custo correto
+      // Carrega itens atuais
       const itensAtuais = await ctx.db.select().from(itemPrecTable)
         .where(eq(itemPrecTable.propostaId, propostaId))
 
-      // Identifica o item do kit (nunca deletar)
-      const itemKit = itensAtuais.find(i =>
-        i.descricao.toLowerCase().includes('kit') ||
-        i.descricao.toLowerCase().includes('material') ||
-        i.tipoCusto === 'avancado'
-      )
+      // Cada campo da tela substitui o(s) item(ns) do seu tipo; zero remove.
+      // Itens que a tela não edita (ex.: itens adicionais das premissas)
+      // ficam como estão. Nomes antigos são reconhecidos e regravados com o
+      // nome novo (ver lib/itensCusto.ts).
+      const substituir = async (tipo: Exclude<TipoItemCusto, 'kit' | 'outro'>, valor: number | undefined) => {
+        if (valor === undefined) return
+        for (const item of itensAtuais.filter(i => classificarItemCusto(i.descricao) === tipo)) {
+          await ctx.db.delete(itemPrecTable).where(eq(itemPrecTable.id, item.id!)).execute()
+        }
+        if (valor > 0) {
+          await ctx.db.insert(itemPrecTable).values({
+            propostaId, descricao: NOME_ITEM_CUSTO[tipo], tipoCusto: 'fixo' as any,
+            custoTotal: String(valor), margem: '0', incluso: true,
+          }).execute()
+        }
+      }
 
-      // Custo do kit: usa o novo valor se informado, senão mantém o atual
-      const custoKitAtual = itemKit ? Number(itemKit.custoTotal) : Number(prec.custoTotal)
-      const custoKit = input.custoKit !== undefined ? input.custoKit : custoKitAtual
+      // O kit nunca é apagado — só tem o valor atualizado.
+      const itemKit = itensAtuais.find(i => classificarItemCusto(i.descricao) === 'kit')
+      if (input.custoKit !== undefined && itemKit?.id) {
+        await ctx.db.update(itemPrecTable).set({ custoTotal: String(input.custoKit) })
+          .where(eq(itemPrecTable.id, itemKit.id)).execute()
+      }
+      await substituir('instalacaoModulos', input.custoInstalacaoModulos)
+      await substituir('instalacaoInversor', input.custoInstalacaoInversor)
+      await substituir('homologacao', input.custoHomologacao)
+      await substituir('administrativo', input.custoAdministrativo)
+      await substituir('materiais', input.custoMateriais ?? input.custoProjeto)
 
-      // Custo dos itens adicionais
-      const custoAdicional = (input.custoInstalacaoModulos ?? 0) +
-                              (input.custoInstalacaoInversor ?? 0) +
-                              (input.custoProjeto ?? 0)
+      // Custo total = soma de TODOS os itens inclusos, como na criação.
+      // Antes era kit + instalações + o campo "Projeto de Engenharia": ao
+      // salvar, o projeto de homologação, o custo administrativo e os itens
+      // adicionais das premissas continuavam listados mas saíam do preço
+      // (corrigido em 2026-12-14).
+      const itensFinais = await ctx.db.select().from(itemPrecTable)
+        .where(eq(itemPrecTable.propostaId, propostaId))
+      const custoTotal = Number(itensFinais
+        .filter(i => i.incluso)
+        .reduce((s, i) => s + Number(i.custoTotal), 0)
+        .toFixed(2))
 
-      const custoTotal = custoKit + custoAdicional
       const margem = input.margemOverride !== undefined ? input.margemOverride : Number(prec.margemAplicada)
       const comissao = input.comissao !== undefined ? input.comissao : Number(prec.comissaoAplicada ?? 0)
       const desconto = input.descontoAplicado !== undefined ? input.descontoAplicado : Number(prec.descontoAplicado ?? 0)
@@ -1219,7 +1241,6 @@ export const propostaRouter = router({
       const comissaoValor = precoVenda * (comissao / 100)
       const precoFinal = Number((precoVenda + comissaoValor - desconto).toFixed(2))
 
-      // 1. Atualiza tabela de precificação principal
       await ctx.db.update(precTable).set({
         custoTotal: String(custoTotal),
         margemAplicada: String(margem),
@@ -1228,75 +1249,6 @@ export const propostaRouter = router({
         precoFinal: String(precoFinal),
         descontoAplicado: String(desconto),
       }).where(eq(precTable.propostaId, propostaId)).execute()
-
-      // 2. Se custoKit foi alterado, atualiza apenas o item do kit no banco
-      if (input.custoKit !== undefined && itemKit && itemKit.id) {
-        await ctx.db.update(itemPrecTable)
-          .set({ custoTotal: String(custoKit) })
-          .where(eq(itemPrecTable.id, itemKit.id))
-          .execute()
-      }
-
-      // 3. Substitui APENAS os itens adicionais (instalação e projeto)
-      //    O item do kit é preservado intacto.
-      if (input.custoInstalacaoModulos !== undefined ||
-          input.custoInstalacaoInversor !== undefined ||
-          input.custoProjeto !== undefined) {
-
-        // Deleta somente os itens adicionais pelo padrão de descrição
-        // (nunca toca no item do kit)
-        const itensAdicionaisAtuais = itensAtuais.filter(i =>
-          DESCRICOES_ADICIONAIS.some(desc => i.descricao.startsWith(desc))
-        )
-
-        for (const item of itensAdicionaisAtuais) {
-          if (item.id) {
-            await ctx.db.delete(itemPrecTable)
-              .where(eq(itemPrecTable.id, item.id))
-              .execute()
-          }
-        }
-
-        // Reinsere itens adicionais com os novos valores
-        const novosItens: any[] = []
-
-        if (input.custoInstalacaoModulos && input.custoInstalacaoModulos > 0) {
-          novosItens.push({
-            propostaId,
-            descricao: DESC_INSTALACAO_MODULOS,
-            tipoCusto: 'fixo' as any,
-            custoTotal: String(input.custoInstalacaoModulos),
-            margem: '0',
-            incluso: true,
-          })
-        }
-
-        if (input.custoInstalacaoInversor && input.custoInstalacaoInversor > 0) {
-          novosItens.push({
-            propostaId,
-            descricao: DESC_INSTALACAO_INVERSOR,
-            tipoCusto: 'fixo' as any,
-            custoTotal: String(input.custoInstalacaoInversor),
-            margem: '0',
-            incluso: true,
-          })
-        }
-
-        if (input.custoProjeto && input.custoProjeto > 0) {
-          novosItens.push({
-            propostaId,
-            descricao: DESC_PROJETO,
-            tipoCusto: 'fixo' as any,
-            custoTotal: String(input.custoProjeto),
-            margem: '0',
-            incluso: true,
-          })
-        }
-
-        if (novosItens.length > 0) {
-          await ctx.db.insert(itemPrecTable).values(novosItens).execute()
-        }
-      }
 
       // ── Atualiza condições comerciais proporcionalmente ao novo preço ──────
       const precAnteriorValor = Number(prec.precoFinal)
