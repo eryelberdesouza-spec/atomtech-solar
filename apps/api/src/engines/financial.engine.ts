@@ -66,29 +66,24 @@ function getPerdaEficiencia(
   return Number(premissas.perdaEficienciaAnualTradicional)
 }
 
-// ─── CÁLCULO DO CUSTO FIO B ───────────────────────────────────────────────────
-//
-// Lógica da Lei 14.300/2022:
+// ─── FIO B + ECR SOBRE A ENERGIA COMPENSADA ──────────────────────────────────
 //
 // A energia gerada pelo sistema solar tem dois destinos:
-//   1. Consumo INSTANTÂNEO (default 45%): gerada e consumida no mesmo instante
-//      → não passa pela rede → NÃO é cobrado Fio B sobre essa parcela
-//   2. Energia INJETADA (default 55%): excedente injetado na rede e compensado depois
-//      → usa a infraestrutura da distribuidora → cobrado % do Fio B conforme GD2
+//   1. Consumo SIMULTÂNEO (pctInstantaneo): gerada e consumida no mesmo instante
+//      → não passa pela rede → não paga Fio B nem ECR. Vale a tarifa cheia.
+//   2. Energia INJETADA (1 - pctInstantaneo): vai para a rede e volta como
+//      crédito → paga, por kWh compensado:
+//      a) Fio B (Lei 14.300/2022, GD II): % do componente TUSD Fio B conforme o
+//         cronograma (75% em 2027, 90% em 2028, 100% a partir de 2029 — projeção);
+//      b) ECR — Encargo Complementar de Recursos (Lei 15.269/2025, REN ANEEL
+//         1.176/2026), a partir de 2027:
+//            ECR/kWh = fatorEcr × (tarifa SCEE − pctFioB × Fio B)
+//         onde a tarifa SCEE é TE + TUSD sem a parcela "energia" da TE (o
+//         benefício que hoje a CDE paga pelo consumidor-gerador).
 //
-// O Fio B é a componente da TUSD que remunera a rede de distribuição.
-// Para GD2 (projetos após 07/01/2023), o % cobrado sobe ano a ano até 100% em 2029.
-// Para GD1 (projetos até 06/01/2023), a cobrança é zero até 2045.
-//
-// Custo Fio B no ano N =
-//   kWh_injetado_ano × tusdFioB × pctFioBGD_ano
-//
-// kWh_injetado_ano = geracaoAnualKwh × pctInjetado × (1 - perdaEficiencia)^N
-//
-// A ECONOMIA LÍQUIDA do cliente fica:
-//   Sem Fio B (parte instantânea): kWh_inst × tarifa_total
-//   Com Fio B (parte injetada):    kWh_inj  × (tarifa_total - tusdFioB × pctFioB_ano)
-//   Custo do Fio B = kWh_inj × tusdFioB × pctFioB_ano
+// Os componentes entram como FRAÇÃO da tarifa sem impostos (fioBPctTarifa,
+// sceePctTarifa) e são aplicados sobre a tarifa do ano da proposta (com
+// impostos e inflação) — assim acompanham o reajuste e a carga tributária.
 //
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -113,16 +108,30 @@ export function calcularFinanceiro(input: FinancialInput): FinancialResult {
   const anoTroca       = input.topologia === 'microinversor' ? 0 : Number(trocaInversorAnosTradicional)
   const pctTroca       = Number(custoTrocaInversorTrad) / 100
 
-  // ── Fio B ────────────────────────────────────────────────────────────────
+  // ── Regras da GD ─────────────────────────────────────────────────────────
   const enquadramento: EnquadramentoGD = input.enquadramentoGD ?? 'GD2'
-  const tusdFioB      = Number(input.tusdFioB ?? 0)      // R$/kWh do componente Fio B
+  const fioBPct   = Math.max(0, Number(input.fioBPctTarifa ?? 0))
+  const sceePct   = Math.max(0, Number(input.sceePctTarifa ?? 0))
+  const fatorEcr  = Math.max(0, Number(input.fatorEcr ?? 0))
+  const anoEcr    = Number(input.anoInicioEcr ?? 2027)
+  // GD I não paga Fio B e, em distribuidora com mercado ≥ 700 GWh/ano (caso da
+  // Neoenergia Brasília), também não paga ECR.
+  const aplicaEcr = enquadramento !== 'GD1'
 
-  // Perfil de uso: 45% instantâneo / 55% injetado (configurável)
-  const pctInst = Number(input.pctInstantaneo ?? 0.45)
-  const pctInj  = Number(input.pctInjetado   ?? (1 - pctInst))
+  // Perfil de uso: consumo simultâneo × energia injetada
+  const pctInst = Math.min(1, Math.max(0, Number(input.pctInstantaneo ?? 0.45)))
+  const pctInj  = Number(input.pctInjetado ?? (1 - pctInst))
 
   // Tarifa total (base para o cálculo da economia bruta)
   const tarifaTotal = Number(input.tarifaInicialKwh)
+
+  // Custo por kWh compensado, como fração da tarifa, num ano-calendário
+  const custosCompensacao = (anoCalendario: number) => {
+    const pctFioB  = getPctFioBAnual(anoCalendario, enquadramento)
+    const fioB     = fioBPct * pctFioB
+    const ecr      = aplicaEcr && anoCalendario >= anoEcr ? fatorEcr * Math.max(0, sceePct - fioB) : 0
+    return { pctFioB, fioB, ecr }
+  }
 
   // ── Fluxo de caixa ───────────────────────────────────────────────────────
   const fluxoCaixa: FluxoCaixaAnual[] = []
@@ -148,6 +157,9 @@ export function calcularFinanceiro(input: FinancialInput): FinancialResult {
   })
   fluxosSimples.push(-input.investimentoTotal)
 
+  let custoFioBAno1 = 0
+  let custoEcrAno1  = 0
+
   for (let ano = 1; ano <= anos; ano++) {
     // Geração decresce com perda de eficiência anual
     const geracao = input.geracaoAnualKwh * Math.pow(1 - perdaEfic, ano)
@@ -155,27 +167,21 @@ export function calcularFinanceiro(input: FinancialInput): FinancialResult {
     // Tarifa sobe com inflação energética
     const tarifa = tarifaTotal * Math.pow(1 + taxaInflacao, ano)
 
-    // ── Fio B do ano corrente ─────────────────────────────────────────────
+    // ── Fio B e ECR do ano corrente ───────────────────────────────────────
     const anoCalendario = anoBase + ano
-    const pctFioB = getPctFioBAnual(anoCalendario, enquadramento)
+    const c = custosCompensacao(anoCalendario)
 
     // kWh por perfil de uso neste ano
-    const geracaoInst = geracao * pctInst   // consumido instantaneamente (sem Fio B)
-    const geracaoInj  = geracao * pctInj    // injetado na rede (sujeito ao Fio B)
+    const geracaoInst = geracao * pctInst   // consumido no momento da geração
+    const geracaoInj  = geracao * pctInj    // injetado e compensado depois
 
-    // Economia da parcela instantânea: 100% da tarifa (não usa rede)
-    const economiaInst = geracaoInst * tarifa
+    const custoFioBAnual = geracaoInj * tarifa * c.fioB
+    const custoEcrAnual  = geracaoInj * tarifa * c.ecr
+    if (ano === 1) { custoFioBAno1 = custoFioBAnual; custoEcrAno1 = custoEcrAnual }
 
-    // Tarifa efetiva da parcela injetada após descontar o Fio B não compensado
-    // O cliente paga pctFioB × tusdFioB sobre o kWh injetado/compensado
-    const tusdFioBCorrigido = tusdFioB * Math.pow(1 + taxaInflacao, ano)   // Fio B também inflaciona
-    const custoFioBAnual    = geracaoInj * tusdFioBCorrigido * pctFioB
-
-    // Economia da parcela injetada: tarifa cheia menos o custo do Fio B
-    const economiaInj = geracaoInj * tarifa - custoFioBAnual
-
-    // Economia total do ano
-    const economia = economiaInst + economiaInj
+    // Economia: parte simultânea vale a tarifa cheia; parte compensada
+    // desconta o Fio B e o ECR
+    const economia = geracaoInst * tarifa + geracaoInj * tarifa - custoFioBAnual - custoEcrAnual
 
     // Custo de troca do inversor corrigido pela inflação energética até o ano da troca
     // (o inversor será comprado no futuro — o preço sobe com a inflação)
@@ -217,6 +223,8 @@ export function calcularFinanceiro(input: FinancialInput): FinancialResult {
       saldoAcumulado:    Number(saldoAcumulado.toFixed(2)),
       fluxoDescontado:   Number(fluxoDescontado.toFixed(2)),
       saldoDescontado:   Number(saldoDescontado.toFixed(2)),
+      custoFioB:         Number(custoFioBAnual.toFixed(2)),
+      custoEcr:          Number(custoEcrAnual.toFixed(2)),
     })
     fluxosSimples.push(fluxoLiquido)
   }
@@ -249,10 +257,15 @@ export function calcularFinanceiro(input: FinancialInput): FinancialResult {
   const economiaAno1         = fluxoCaixa[1]?.economiaAnual ?? 0
   const rendimentoAno1Pct    = Number(((economiaAno1 / input.investimentoTotal) * 100).toFixed(2))
 
-  // Custo Fio B específico do ano 1 (para exibição no PDF)
+  // Premissas regulatórias usadas, guardadas no ano 0 do fluxo (vai para o
+  // fluxo_caixa_json) — o PDF usa para escrever a observação com o fator certo.
+  fluxoCaixa[0].regrasGD = {
+    pctInstantaneo: pctInst, fatorEcr, anoInicioEcr: anoEcr, anoInicioFluxo: anoBase + 1,
+  }
+
+  // Fio B / ECR do ano 1 (para exibição)
   const pctFioBAno1          = getPctFioBAnual(anoBase + 1, enquadramento)
-  const geracaoInj1          = input.geracaoAnualKwh * (1 - perdaEfic) * pctInj
-  const custoFioBMensalAno1  = (geracaoInj1 * tusdFioB * pctFioBAno1) / 12
+  const custoFioBMensalAno1  = custoFioBAno1 / 12
 
   // Comparativos de mercado (taxas históricas médias)
   const TAXA_POUPANCA   = 0.043   // ~4,3% a.a. (70% SELIC estimado)
@@ -282,6 +295,15 @@ export function calcularFinanceiro(input: FinancialInput): FinancialResult {
     economiaMensalLiquidaAno1: Number((economiaAno1 / 12).toFixed(2)),  // já líquida do Fio B
     enquadramentoGD:           enquadramento,
     pctFioBVigente:            pctFioBAno1,
+    custoEcrMensalAno1:        Number((custoEcrAno1 / 12).toFixed(2)),
+    regrasGD: {
+      pctInstantaneo: pctInst,
+      fatorEcr,
+      anoInicioEcr: anoEcr,
+      fioBPctTarifa: fioBPct,
+      sceePctTarifa: sceePct,
+      anoInicioFluxo: anoBase + 1,
+    },
   }
 }
 

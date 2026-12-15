@@ -48,6 +48,7 @@ export const CRONOGRAMA_FIO_B: Record<number, number> = {
   2026: 0.60,
   2027: 0.75,
   2028: 0.90,
+  // 2029+: decisão do usuário em 14/12/2026 — manter 100% (conservador)
   // 2029+: aguardando regulamentação ANEEL — usamos 1.0 como projeção conservadora
 }
 
@@ -374,6 +375,10 @@ export interface FluxoCaixaAnual {
   saldoAcumulado: number
   fluxoDescontado: number
   saldoDescontado: number
+  custoFioB?: number           // R$ no ano — Fio B sobre a energia compensada
+  custoEcr?: number            // R$ no ano — ECR sobre a energia compensada
+  // Só no ano 0: premissas regulatórias usadas no cálculo
+  regrasGD?: { pctInstantaneo: number; fatorEcr: number; anoInicioEcr: number; anoInicioFluxo: number }
 }
 
 export interface AnaliseFinanceira {
@@ -660,10 +665,13 @@ export interface FinancialInput {
   enquadramentoGD?: EnquadramentoGD   // default: 'GD2' (novos projetos)
   anoHomologacao?: number              // ano em que o orçamento de conexão foi emitido
 
-  // Componentes tarifárias da concessionária (sem impostos)
-  tusd?: number                        // TUSD total (R$/kWh) — ex: 0.42392 Neoenergia Brasília B1
-  te?: number                          // Tarifa de Energia (R$/kWh) — ex: 0.40280 Neoenergia Brasília B1
-  tusdFioB?: number                    // Componente Fio B dentro da TUSD (R$/kWh)
+  // Componentes tarifárias como FRAÇÃO da tarifa sem impostos
+  // (ver lib/regrasGD.ts — fonte: componentes tarifárias da ANEEL)
+  fioBPctTarifa?: number               // TUSD Fio B ÷ tarifa total (ex.: 0,1819)
+  sceePctTarifa?: number               // tarifa SCEE ÷ tarifa total (ex.: 0,6061)
+  // ECR — Encargo Complementar de Recursos (Lei 15.269/2025, REN 1.176/2026)
+  fatorEcr?: number                    // fração (ex.: 0,524)
+  anoInicioEcr?: number                // ex.: 2027
 
   // Perfil de uso — proporção de consumo instantâneo vs injetado/compensado
   // Instantâneo: energia solar consumida no mesmo momento em que é gerada (não passa pela rede)
@@ -689,6 +697,15 @@ export interface FinancialResult {
   economiaMensalLiquidaAno1?: number   // economia já descontado o Fio B
   enquadramentoGD?: EnquadramentoGD
   pctFioBVigente?: number              // % Fio B cobrado no ano atual
+  custoEcrMensalAno1?: number          // ECR no 1º ano (R$/mês)
+  regrasGD?: {
+    pctInstantaneo: number
+    fatorEcr: number
+    anoInicioEcr: number
+    fioBPctTarifa: number
+    sceePctTarifa: number
+    anoInicioFluxo: number
+  }
 }
 
 export interface PricingInput {

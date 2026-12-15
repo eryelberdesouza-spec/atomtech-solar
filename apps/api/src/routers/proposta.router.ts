@@ -32,6 +32,7 @@ import {
 import { classificarItemCusto, NOME_ITEM_CUSTO, type TipoItemCusto } from '../lib/itensCusto'
 import { calcularDimensionamento, calcularIrradiacaoMensal, getTaxaDesempenho, getAreaFatorTelhado } from '../engines/sizing.engine'
 import { calcularFinanceiro } from '../engines/financial.engine'
+import { parametrosGD } from '../lib/regrasGD'
 import { calcularPrecificacao, gerarItensCustomizadosPadrao } from '../engines/pricing.engine'
 import { gerarCondicoesCompletasAtomTech } from '../engines/payment.engine'
 import { BLOCOS_PADRAO, BLOCOS_SERVICO_PADRAO, BLOCOS_DIRETO_SOLAR, BLOCOS_DIRETO_SERVICO } from '../shared'
@@ -690,6 +691,7 @@ export const propostaRouter = router({
           custoTrocaInversorTrad: Number(prem.custoTrocaInversorTrad),
         },
         topologia: input.topologia,
+        ...parametrosGD(prem),
       })
 
       const numero = await gerarNumeroProposta(ctx.db, empresaId)
@@ -1005,6 +1007,8 @@ export const propostaRouter = router({
       desvioAzimutal: z.number().optional(),
       inclinacaoGraus: z.number().optional(),
       tipoSistema: z.enum(['on_grid', 'off_grid', 'hibrido']).optional(),
+      // % da geração consumida no momento (não paga Fio B nem ECR); null = premissa da empresa
+      pctSimultaneidade: z.number().min(0).max(100).nullable().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const { propostaId } = input
@@ -1087,6 +1091,8 @@ export const propostaRouter = router({
         // Não afeta o cálculo de geração — é caracterização do arranjo
         // (on-grid / off-grid / híbrido), que define se cabe bateria no kit.
         ...(input.tipoSistema !== undefined ? { tipoSistema: input.tipoSistema } : {}),
+        ...(input.pctSimultaneidade !== undefined
+          ? { pctSimultaneidade: input.pctSimultaneidade === null ? null : String(input.pctSimultaneidade) } : {}),
         desvioAzimutal:        desvioAzimutalFinal,
         inclinacaoGraus:       inclinacaoGrausFinal,
         areaEstimadaM2:        String(areaEstimadaM2),
@@ -1107,6 +1113,10 @@ export const propostaRouter = router({
       const [afAtual] = await ctx.db.select().from(afTable)
         .where(eq(afTable.propostaId, propostaId)).limit(1)
 
+      const [premAtual] = await ctx.db.select().from(premissasConfig)
+        .where(eq(premissasConfig.empresaId, ctx.usuario.empresaId)).limit(1)
+      const dimParaGD = { ...dimAtual, ...(input.pctSimultaneidade !== undefined ? { pctSimultaneidade: input.pctSimultaneidade } : {}) }
+
       if (prec && afAtual && snap) {
         const financialResult = calcularFinanceiro({
           investimentoTotal: Number(prec.precoFinal),
@@ -1124,6 +1134,7 @@ export const propostaRouter = router({
             custoTrocaInversorTrad: Number(premissas.custoTrocaInversorTrad),
           },
           topologia: (dimAtual.topologia as any) ?? 'tradicional',
+          ...parametrosGD(premAtual, dimParaGD),
         })
 
         await ctx.db.update(afTable).set({
@@ -1286,6 +1297,8 @@ export const propostaRouter = router({
       // ─────────────────────────────────────────────────────────────────────
 
       // ── Recalcula fluxo de caixa com o novo precoFinal ───────────────────
+      const [premAtualGD] = await ctx.db.select().from(premissasConfig)
+        .where(eq(premissasConfig.empresaId, ctx.usuario.empresaId)).limit(1)
       const [dim] = await ctx.db.select().from(dimTable)
         .where(eq(dimTable.propostaId, propostaId)).limit(1)
       const [snap] = await ctx.db.select().from(premissasSnapshot)
@@ -1305,6 +1318,7 @@ export const propostaRouter = router({
             custoTrocaInversorTrad: Number(prem.custoTrocaInversorTrad),
           },
           topologia: (dim.topologia as any) ?? 'tradicional',
+          ...parametrosGD(premAtualGD, dim),
         })
 
         await ctx.db.update(afTable).set({
@@ -1634,6 +1648,82 @@ export const propostaRouter = router({
       return { ok: true, sizing: novoSizing }
     }),
 
+  // ─── RECALCULA A ANÁLISE FINANCEIRA DOS RASCUNHOS (regras GD 2027) ───────
+  // Decisão do usuário (14/12/2026): só rascunhos são recalculados — propostas
+  // enviadas mantêm os números que o cliente já viu. "simular" devolve o antes
+  // e o depois sem gravar nada.
+  recalcularFinanceiroRascunhos: protectedProcedure
+    .input(z.object({ simular: z.boolean().default(true) }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.usuario.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'Somente administradores.' })
+      }
+      const [premAtualGD] = await ctx.db.select().from(premissasConfig)
+        .where(eq(premissasConfig.empresaId, ctx.usuario.empresaId)).limit(1)
+      const props = await ctx.db.select({ id: proposta.id, numero: proposta.numero })
+        .from(proposta)
+        .where(and(
+          eq(proposta.empresaId, ctx.usuario.empresaId),
+          eq(proposta.status, 'rascunho'),
+          eq(proposta.tipoProposta, 'fotovoltaico'),
+          eq(proposta.isTemplate, false),
+          eq(proposta.arquivada, false),
+        ))
+      const resultado: any[] = []
+      for (const p of props) {
+        const [dim]  = await ctx.db.select().from(dimTable).where(eq(dimTable.propostaId, p.id)).limit(1)
+        const [prec] = await ctx.db.select().from(precTable).where(eq(precTable.propostaId, p.id)).limit(1)
+        const [af]   = await ctx.db.select().from(afTable).where(eq(afTable.propostaId, p.id)).limit(1)
+        const [snap] = await ctx.db.select().from(premissasSnapshot).where(eq(premissasSnapshot.propostaId, p.id)).limit(1)
+        if (!dim || !prec || !af || !snap || !Number(dim.geracaoAnualKwh) || !Number(prec.precoFinal)) {
+          resultado.push({ numero: p.numero, pulada: 'sem dimensionamento/precificação' })
+          continue
+        }
+        const prem = snap.dadosJson as any
+        const novo = calcularFinanceiro({
+          investimentoTotal: Number(prec.precoFinal),
+          geracaoAnualKwh: Number(dim.geracaoAnualKwh),
+          tarifaInicialKwh: Number(dim.tarifaUsada) || 1.0684,
+          premissas: {
+            inflacaoEnergetica: Number(prem.inflacaoEnergetica),
+            taxaDescontoVpl: Number(prem.taxaDescontoVpl),
+            perdaEficienciaAnualTradicional: Number(
+              dim.topologia === 'microinversor'
+                ? (prem.perdaEficienciaAnualMicroinversor ?? prem.perdaEficienciaAnualTradicional)
+                : prem.perdaEficienciaAnualTradicional,
+            ),
+            trocaInversorAnosTradicional: Number(prem.trocaInversorAnosTradicional),
+            custoTrocaInversorTrad: Number(prem.custoTrocaInversorTrad),
+          },
+          topologia: (dim.topologia as any) ?? 'tradicional',
+          ...parametrosGD(premAtualGD, dim),
+        })
+        resultado.push({
+          numero: p.numero,
+          paybackAntesMeses: af.paybackSimplesMeses,
+          paybackDepoisMeses: novo.paybackSimplesMeses,
+          economiaMensalAntes: Number(af.economiaMensalAno1),
+          economiaMensalDepois: novo.economiaMensalAno1,
+        })
+        if (!input.simular) {
+          await ctx.db.update(afTable).set({
+            economiaMensalAno1: String(novo.economiaMensalAno1),
+            economiaAnualAno1: String(novo.economiaAnualAno1),
+            paybackSimplesMeses: novo.paybackSimplesMeses,
+            paybackDescontadoMeses: novo.paybackDescontadoMeses,
+            vpl: String(novo.vpl),
+            tir: String(novo.tir),
+            rendimentoPrimeiroAnoPct: String(novo.rendimentoPrimeiroAnoPct),
+            saldo25Anos: String(novo.saldo25Anos),
+            comparativoPoupanca25a: String(novo.comparativoPoupanca25a),
+            comparativoRendaFixa25a: String(novo.comparativoRendaFixa25a),
+            fluxoCaixaJson: novo.fluxoCaixa as any,
+          }).where(eq(afTable.propostaId, p.id)).execute()
+        }
+      }
+      return { simulado: input.simular, total: resultado.length, resultado }
+    }),
+
   // ─── MIGRAÇÃO: CORRIGE SNAPSHOTS COM TROCA INVERSOR ZERADA ──────────────
   // Executa UMA vez para retroagir a correção das premissas de troca de inversor
   // em propostas criadas antes do ajuste nas premissas_config.
@@ -1643,6 +1733,8 @@ export const propostaRouter = router({
       pctCusto: z.number().positive().default(15),
     }))
     .mutation(async ({ ctx, input }) => {
+      const [premAtualGD] = await ctx.db.select().from(premissasConfig)
+        .where(eq(premissasConfig.empresaId, ctx.usuario.empresaId)).limit(1)
       const snaps = await ctx.db.select().from(premissasSnapshot)
 
       let corrigidos = 0
@@ -1680,6 +1772,7 @@ export const propostaRouter = router({
               custoTrocaInversorTrad: input.pctCusto,
             },
             topologia: (dim.topologia as any) ?? 'tradicional',
+            ...parametrosGD(premAtualGD, dim),
           })
 
           await ctx.db.update(afTable).set({

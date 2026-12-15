@@ -10,6 +10,7 @@ import { router, protectedProcedure } from './trpc'
 import { premissasConfig } from '../db/schema'
 import { calcularDimensionamento } from '../engines/sizing.engine'
 import { calcularFinanceiro } from '../engines/financial.engine'
+import { parametrosGD } from '../lib/regrasGD'
 import { calcularPrecificacao } from '../engines/pricing.engine'
 
 export const calculoRouter = router({
@@ -103,6 +104,7 @@ export const calculoRouter = router({
       geracaoAnualKwh: z.number().positive(),
       tarifaInicialKwh: z.number().positive(),
       topologia: z.enum(['tradicional', 'microinversor', 'otimizador']).default('tradicional'),
+      pctSimultaneidade: z.number().min(0).max(100).optional(),
     }))
     .query(async ({ ctx, input }) => {
       const [prem] = await ctx.db
@@ -125,6 +127,7 @@ export const calculoRouter = router({
           trocaInversorAnosTradicional: Number(prem.trocaInversorAnosTradicional),
           custoTrocaInversorTrad: Number(prem.custoTrocaInversorTrad),
         },
+        ...parametrosGD(prem, input.pctSimultaneidade !== undefined ? { pctSimultaneidade: input.pctSimultaneidade } : undefined),
       })
     }),
 

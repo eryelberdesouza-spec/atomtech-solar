@@ -313,6 +313,27 @@ function AbaPremissas() {
         </div>
       </Card>
 
+      {/* Regras da GD (Fio B / ECR) — usadas no payback das propostas FV */}
+      <Card style={{ padding: '20px 24px' }}>
+        <p style={{ color: C.solar, fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', margin: '0 0 6px' }}>
+          Regras da Geração Distribuída (payback)
+        </p>
+        <p style={{ color: C.textDim, fontSize: 11, margin: '0 0 16px', lineHeight: 1.6 }}>
+          Fio B (Lei 14.300/2022: 75% em 2027, 90% em 2028, 100% a partir de 2029) e ECR — Encargo Complementar de Recursos
+          (Lei 15.269/2025, REN ANEEL 1.176/2026), cobrados só sobre a energia injetada e compensada. Componentes em R$/kWh
+          <strong> sem impostos</strong>, da distribuidora (padrão: Neoenergia Brasília, B1 residencial, REH 3.614/2026).
+          Atualize no reajuste anual e quando a ANEEL publicar o fator definitivo do ECR.
+        </p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
+          <Input label="Consumo simultâneo padrão (%)" {...num('fatorSimultaneidade')} suffix="%" />
+          <Input label="Fator do ECR (%)" {...num('fatorEcr')} suffix="%" />
+          <Input label="ECR a partir do ano" {...num('anoInicioEcr')} />
+          <Input label="Tarifa total TE + TUSD" {...num('tarifaSemImpostosKwh')} suffix="R$/kWh" />
+          <Input label="TUSD Fio B" {...num('tusdFioBBt')} suffix="R$/kWh" />
+          <Input label="Tarifa SCEE (TE + TUSD)" {...num('tarifaSceeKwh')} suffix="R$/kWh" />
+        </div>
+      </Card>
+
       {/* ── COMPOSIÇÃO DE CUSTOS PADRÃO (NOVO) ─────────────────────────────── */}
       <Card style={{ padding: '20px 24px' }}>
         <p style={{ color: C.solar, fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', margin: '0 0 6px' }}>

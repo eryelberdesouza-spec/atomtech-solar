@@ -96,7 +96,13 @@ export const premissasRouter = router({
       tusdForaPonta:        z.number().min(0).optional(),
       tusdFioBBt:           z.number().min(0).optional(),
       faseTensaoRede:       z.string().optional(),
-      fatorSimultaneidade:  z.number().min(0).max(1).optional(),
+      // Gravado em % (20.00 = 20%) — é assim que já estava no banco
+      fatorSimultaneidade:  z.number().min(0).max(100).optional(),
+      // Regras da GD 2027 (lib/regrasGD.ts) — R$/kWh sem impostos e fator do ECR em %
+      tarifaSemImpostosKwh: z.number().min(0).optional(),
+      tarifaSceeKwh:        z.number().min(0).optional(),
+      fatorEcr:             z.number().min(0).max(100).optional(),
+      anoInicioEcr:         z.number().int().min(2026).max(2100).optional(),
       impostoEnergia:       z.number().min(0).max(100).optional(),
       outrosEncargosAtual:  z.number().min(0).optional(),
       outrosEncargosNovo:   z.number().min(0).optional(),
@@ -143,6 +149,7 @@ export const premissasRouter = router({
         'areaShingle', 'areaMetalico', 'areaZipado', 'areaSolo',
         'tarifaPadrao', 'tePonta', 'teForaPonta', 'tusdPonta', 'tusdForaPonta', 'tusdFioBBt',
         'fatorSimultaneidade', 'impostoEnergia', 'outrosEncargosAtual', 'outrosEncargosNovo',
+        'tarifaSemImpostosKwh', 'tarifaSceeKwh', 'fatorEcr',
         'margemPadrao', 'margemKitsValor',
         // Novos campos de composição de custos
         'custoMaoObraModulo', 'custoMaoObraInversor', 'custoProjeto', 'custoAdmin',
@@ -150,7 +157,7 @@ export const premissasRouter = router({
 
       const camposInt = [
         'trocaInversorAnosTradicional', 'trocaInversorAnosMicroinversor', 'trocaInversorAnosOtimizador',
-        'desvioAzimutalPadrao', 'inclinacaoPadrao',
+        'desvioAzimutalPadrao', 'inclinacaoPadrao', 'anoInicioEcr',
       ]
 
       const camposString = [

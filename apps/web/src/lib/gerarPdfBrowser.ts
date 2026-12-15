@@ -455,6 +455,7 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
   const secRegulamentacao = secTexto('Regulamenta&ccedil;&atilde;o no Brasil', 'regulamentacao')
 
   // ── DIMENSIONAMENTO ──────────────────────────────────────────────────────
+  const regrasGDDim = Boolean((af?.fluxoCaixaJson ?? af?.fluxoCaixa ?? [])[0]?.regrasGD)
   const secDimensionamento = tem('dimensionamento') ? sec('Dimensionamento do Sistema', `
       <div class="kpi-grid">
         <div class="kpi-card"><div class="kpi-label">Pot&ecirc;ncia Proposta</div><div class="kpi-value">${Number(dim?.potenciaFinalKwp ?? 0).toFixed(2)} <span class="kpi-unit">kWp</span></div></div>
@@ -462,7 +463,7 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
         <div class="kpi-card"><div class="kpi-label">&Aacute;rea Necess&aacute;ria</div><div class="kpi-value">${Number(dim?.areaEstimadaM2 ?? 0).toFixed(0)} <span class="kpi-unit">m&sup2;</span></div></div>
         <div class="kpi-card kpi-card-green"><div class="kpi-label">Consumo M&eacute;dio</div><div class="kpi-value">${formatKwh(dim?.consumoMedioMensalKwh)} <span class="kpi-unit">/m&ecirc;s</span></div></div>
         <div class="kpi-card kpi-card-green"><div class="kpi-label">% Compensa&ccedil;&atilde;o</div><div class="kpi-value">${Number(dim?.percentualCompensacao ?? 0).toFixed(0)}<span class="kpi-unit">%</span></div></div>
-        <div class="kpi-card kpi-card-green"><div class="kpi-label">Economia/M&ecirc;s Est.</div><div class="kpi-value" style="font-size:18px">${formatCurrency(dim?.economiaMensalEstimada)}</div></div>
+        <div class="kpi-card kpi-card-green"><div class="kpi-label">Economia/M&ecirc;s Est.</div><div class="kpi-value" style="font-size:18px">${formatCurrency(regrasGDDim ? af?.economiaMensalAno1 : dim?.economiaMensalEstimada)}</div></div>
       </div>
       ${(equips ?? []).length > 0 && tem('equipamentos') ? `
       <div style="margin-top:16px">
@@ -482,6 +483,31 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
       </div>` : ''}`) : ''
 
   // ── ANÁLISE FINANCEIRA ───────────────────────────────────────────────────
+  // Observação regulatória (desde 14/12/2026). Fica logo abaixo da tabela do
+  // fluxo de caixa (anos 13–25), onde sobra página — no fim da Análise
+  // Financeira ela empurrava o ano 12 do fluxo para a página seguinte, sozinho.
+  // Sem a seção de fluxo de caixa, sai no fim da Análise. Só sai se a análise já foi
+  // calculada com Fio B + ECR — o ano 0 do fluxo guarda as premissas usadas.
+  // Proposta antiga, calculada sem essas regras, não ganha a nota.
+  const regrasGD: any = (af?.fluxoCaixaJson ?? af?.fluxoCaixa ?? [])[0]?.regrasGD
+  const notaRegulatoria = regrasGD ? `
+      <p style="font-size:9px;line-height:1.45;color:#777;margin:10px 0 0;text-align:justify">
+        <strong>Premissas regulat&oacute;rias:</strong> o c&aacute;lculo considera o Fio B da Lei 14.300/2022 (75% em 2027, 90% em 2028 e 100% a partir de 2029)
+        e o Encargo Complementar de Recursos &ndash; ECR (Lei 15.269/2025, REN ANEEL 1.176/2026), a partir de janeiro/${regrasGD.anoInicioEcr ?? 2027},
+        com fator de ${(Number(regrasGD.fatorEcr ?? 0) * 100).toFixed(1).replace('.', ',')}% (estimativa da ANEEL, sujeita a revis&atilde;o).
+        Ambos incidem apenas sobre a energia injetada na rede; a energia consumida no momento da gera&ccedil;&atilde;o n&atilde;o &eacute; afetada.
+        A Tarifa Hora Certa (aprovada pela ANEEL em 11/12/2026) poder&aacute; alterar o valor dos cr&eacute;ditos conforme o hor&aacute;rio de uso;
+        seus efeitos n&atilde;o est&atilde;o no c&aacute;lculo por dependerem das tarifas ainda n&atilde;o homologadas para a Neoenergia Bras&iacute;lia.
+      </p>` : ''
+  const notaNoFluxo     = tem('fluxo_caixa')
+  const notaNaAnalise   = !notaNoFluxo && tem('analise_financeira')
+  const notaNasCondicoes = !notaNoFluxo && !notaNaAnalise
+  // Redução da conta sem fatura cadastrada: com Fio B + ECR o cliente continua
+  // pagando parte da conta — "antes" passa a ser consumo × tarifa e "depois" a
+  // diferença. Sem as regras novas (proposta antiga), mantém o comportamento
+  // anterior para o PDF reemitido sair igual.
+  const custoAntesConta = Number(fat?.valorTotal || 0)
+    || (regrasGD ? Number(dim?.consumoMedioMensalKwh || 0) * Number(dim?.tarifaUsada || 0) : 0)
   const secAnalise = tem('analise_financeira') ? sec('An&aacute;lise Financeira do Investimento', `
       <div class="highlight-box"><p>Investimento de <strong>${formatCurrency(precoFinal)}</strong> com infla&ccedil;&atilde;o energ&eacute;tica de 9,5% a.a. e 25 anos de vida &uacute;til.</p></div>
       <div class="kpi-grid">
@@ -499,11 +525,11 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
       <div style="margin-top:16px">
         <div class="section-sub">Redu&ccedil;&atilde;o da Conta de Energia</div>
         <div class="reducao-grid">
-          <div><div class="reducao-header">Antes da Instala&ccedil;&atilde;o</div><div class="reducao-cell"><div class="reducao-label">Custo Mensal</div><div class="reducao-value">${formatCurrency(fat?.valorTotal || Number(af?.economiaMensalAno1))}</div></div></div>
+          <div><div class="reducao-header">Antes da Instala&ccedil;&atilde;o</div><div class="reducao-cell"><div class="reducao-label">Custo Mensal</div><div class="reducao-value">${formatCurrency(custoAntesConta || Number(af?.economiaMensalAno1))}</div></div></div>
           <div><div class="reducao-header">Economia M&eacute;dia Mensal</div><div class="reducao-cell"><div class="reducao-label">Gera&ccedil;&atilde;o Solar</div><div class="reducao-value economia">${formatCurrency(af?.economiaMensalAno1)}</div></div></div>
-          <div><div class="reducao-header">Depois da Instala&ccedil;&atilde;o</div><div class="reducao-cell"><div class="reducao-label">Custo Residual</div><div class="reducao-value">${formatCurrency(Math.max(0, Number(fat?.valorTotal || 0) - Number(af?.economiaMensalAno1 || 0)))}</div></div></div>
+          <div><div class="reducao-header">Depois da Instala&ccedil;&atilde;o</div><div class="reducao-cell"><div class="reducao-label">Custo Residual</div><div class="reducao-value">${formatCurrency(Math.max(0, custoAntesConta - Number(af?.economiaMensalAno1 || 0)))}</div></div></div>
         </div>
-      </div>` : ''}`) : ''
+      </div>` : ''}${notaNaAnalise ? notaRegulatoria : ''}`) : ''
 
   // ── FLUXO DE CAIXA ───────────────────────────────────────────────────────
   const [secFluxoCaixa1, secFluxoCaixa2] = tem('fluxo_caixa') ? (() => {
@@ -549,14 +575,18 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
       sec('Fluxo de Caixa &mdash; 25 Anos', `
         ${highlight}
         <p style="font-size:10px;color:#888;margin:6px 0 8px;text-transform:uppercase;letter-spacing:.05em">Anos 13 a 25</p>
-        <table style="font-size:11px">${thead}<tbody>${renderLinhas(p2)}</tbody></table>`),
+        <table style="font-size:11px">${thead}<tbody>${renderLinhas(p2)}</tbody></table>${notaNoFluxo ? notaRegulatoria : ''}`),
     ]
   })() : ['', '']
 
   // ── CONDIÇÕES COMERCIAIS ─────────────────────────────────────────────────
   const prazoExecucaoSolar = prop?.prazoExecucao ?? null
+  // Sem fluxo de caixa nem análise no PDF, a nota vai logo abaixo da economia estimada
+  const notasNasCondicoesHtml = notaNasCondicoes && notaRegulatoria
+    ? notaRegulatoria.replace('margin:10px 0 0', 'margin:-4px 0 12px') : ''
   const secCondicoes = tem('condicoes_comerciais') ? sec('Condi&ccedil;&otilde;es Comerciais', `
       <div class="highlight-box"><p>Investimento Total: <strong>${formatCurrency(precoFinal)}</strong> &middot; Economia Estimada: <strong>${formatCurrency(af?.economiaMensalAno1)}/m&ecirc;s</strong></p></div>
+      ${notasNasCondicoesHtml}
       ${prazoExecucaoSolar ? `<div style="margin-top:12px;padding:12px 16px;background:#F5A62310;border-left:3px solid #F5A623;border-radius:4px;break-inside:avoid;page-break-inside:avoid"><span style="font-size:11px;font-weight:700;color:#666;text-transform:uppercase;letter-spacing:.05em">Prazo de Execu&ccedil;&atilde;o</span><p style="margin:4px 0 0;font-weight:600;color:#0E2040;font-size:14px">${prazoExecucaoSolar}</p></div>` : ''}
       ${tem('formas_pagamento') ? `
       <div style="margin-top:14px">

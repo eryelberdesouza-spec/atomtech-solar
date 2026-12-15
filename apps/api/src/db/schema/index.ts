@@ -200,6 +200,11 @@ export const premissasConfig = mysqlTable('premissas_config', {
   tusdPonta: decimal('tusd_ponta', { precision: 10, scale: 6 }),
   tusdForaPonta: decimal('tusd_fora_ponta', { precision: 10, scale: 6 }),
   tusdFioBBt: decimal('tusd_fio_b_bt', { precision: 10, scale: 6 }),
+  // Regras da GD 2027 (migração /run-migration-regras-gd-2027) — R$/kWh sem impostos
+  tarifaSemImpostosKwh: decimal('tarifa_sem_impostos_kwh', { precision: 10, scale: 6 }),
+  tarifaSceeKwh: decimal('tarifa_scee_kwh', { precision: 10, scale: 6 }),
+  fatorEcr: decimal('fator_ecr', { precision: 5, scale: 2 }),
+  anoInicioEcr: int('ano_inicio_ecr'),
   faseTensaoRede: varchar('fase_tensao_rede', { length: 30 }).default('TrifÃ¡sico 127/220V').notNull(),
   fatorSimultaneidade: decimal('fator_simultaneidade', { precision: 5, scale: 2 }).default('20.00').notNull(),
   impostoEnergia: decimal('imposto_energia', { precision: 5, scale: 2 }).default('20.00').notNull(),
@@ -328,6 +333,8 @@ export const dimensionamento = mysqlTable('dimensionamento', {
   geracaoMensalKwh: json('geracao_mensal_kwh').$type<number[]>(),
   geracaoAnualKwh: decimal('geracao_anual_kwh', { precision: 10, scale: 2 }),
   percentualCompensacao: decimal('percentual_compensacao', { precision: 5, scale: 2 }),
+  // % da geração consumida no momento (não paga Fio B nem ECR). Nulo = premissa da empresa
+  pctSimultaneidade: decimal('pct_simultaneidade', { precision: 5, scale: 2 }),
   economiaMensalEstimada: decimal('economia_mensal_estimada', { precision: 10, scale: 2 }),
   calculadoAutomaticamente: boolean('calculado_automaticamente').default(true).notNull(),
   editadoEm: timestamp('editado_em'),

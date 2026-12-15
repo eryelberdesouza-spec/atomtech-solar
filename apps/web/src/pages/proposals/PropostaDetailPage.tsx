@@ -261,7 +261,7 @@ function ItensAdicionaisKit({ equips, propostaId, tipoSistema }: any) {
   )
 }
 
-function TabDimensionamento({ dim, equips, propostaId, abrirEmEdicao }: any) {
+function TabDimensionamento({ dim, equips, propostaId, abrirEmEdicao, af }: any) {
   const utils = trpc.useUtils()
   const isMobile = useIsMobile()
   const updateDim = trpc.proposta.updateDimensionamento.useMutation({
@@ -285,6 +285,7 @@ function TabDimensionamento({ dim, equips, propostaId, abrirEmEdicao }: any) {
     modeloInversor:       inversor?.modelo ?? '',
     potenciaInversorWp:   (inversor?.potenciaWp ?? 0) / 1000,  // armazenado em Wp, exibido em kW
     tipoSistema:          dim?.tipoSistema ?? 'on_grid',
+    pctSimultaneidade:    dim?.pctSimultaneidade != null ? String(Number(dim.pctSimultaneidade)) : '',
   })
   const set = (k: string, v: any) => setForm(f => ({ ...f, [k]: v }))
 
@@ -302,6 +303,8 @@ function TabDimensionamento({ dim, equips, propostaId, abrirEmEdicao }: any) {
       modeloInversor:       inv?.modelo ?? '',
       potenciaInversorWp:   (inv?.potenciaWp ?? 0) / 1000,  // armazenado em Wp, exibido em kW
       tipoSistema:          dim?.tipoSistema ?? 'on_grid',
+      // '' = usa o padrão da empresa (Configurações › Regras da GD)
+      pctSimultaneidade:    dim?.pctSimultaneidade != null ? String(Number(dim.pctSimultaneidade)) : '',
     })
   }, [dim, equips])
 
@@ -321,7 +324,7 @@ function TabDimensionamento({ dim, equips, propostaId, abrirEmEdicao }: any) {
     { label: 'Potência Final',    value: formatKwp(dim.potenciaFinalKwp),            color: C.solar,  icon: '⚡', large: true },
     { label: 'Geração Anual',     value: formatKwh(dim.geracaoAnualKwh),             color: C.green,  icon: '📊', large: true },
     { label: 'Geração/Mês',       value: formatKwh(Number(dim.geracaoAnualKwh)/12),  color: C.green,  icon: '📅', large: true },
-    { label: 'Economia/Mês Est.', value: formatCurrency(dim.economiaMensalEstimada), color: C.solar,  icon: '💰', large: true },
+    { label: 'Economia/Mês Est.', value: formatCurrency((af?.fluxoCaixaJson?.[0]?.regrasGD ? af.economiaMensalAno1 : null) ?? dim.economiaMensalEstimada), color: C.solar,  icon: '💰', large: true },
   ]
   const kpisSecundarios = [
     { label: 'Potência Recom.',  value: formatKwp(dim.potenciaRecomendadaKwp),   color: C.textMuted, icon: '🎯' },
@@ -368,6 +371,7 @@ function TabDimensionamento({ dim, equips, propostaId, abrirEmEdicao }: any) {
               ['Desvio Azimutal', `${dim.desvioAzimutal ?? 0}°`],
               ['Inclinação',      `${dim.inclinacaoGraus ?? 0}°`],
               ['Tarifa Usada',    dim.tarifaUsada ? `R$ ${Number(dim.tarifaUsada).toFixed(4)}/kWh` : '—'],
+              ['Consumo Simultâneo', dim.pctSimultaneidade != null ? `${Number(dim.pctSimultaneidade)}%` : 'Padrão da empresa'],
             ].map(([k, v]) => (
               <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <span style={{ color: C.textMuted, fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{k}</span>
@@ -399,6 +403,16 @@ function TabDimensionamento({ dim, equips, propostaId, abrirEmEdicao }: any) {
                 )}
               </div>
             </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <Input label="Consumo simultâneo (%)" type="number" value={form.pctSimultaneidade}
+                onChange={e => set('pctSimultaneidade', e.target.value)} placeholder="Padrão da empresa" />
+              <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+                <p style={{ color: C.textDim, fontSize: 11, margin: 0, lineHeight: 1.4 }}>
+                  Parte da geração usada no momento em que é produzida — não paga Fio B nem ECR.
+                  Residência fora de casa de dia: 15–25%; comércio diurno: 40–60%. Vazio = padrão da empresa.
+                </p>
+              </div>
+            </div>
             <p style={{ color: C.textMuted, fontSize: 11, fontWeight: 600, textTransform: 'uppercase', margin: '4px 0 0' }}>Módulos</p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 120px', gap: 12 }}>
               <Input label="Fabricante" value={form.fabricanteModulo} onChange={e => set('fabricanteModulo', e.target.value)} placeholder="Ex: JA Solar" />
@@ -414,7 +428,8 @@ function TabDimensionamento({ dim, equips, propostaId, abrirEmEdicao }: any) {
             </div>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <Btn variant="ghost" onClick={() => setEditando(false)}>Cancelar</Btn>
-              <Btn onClick={() => updateDim.mutate({ propostaId, ...form, potenciaInversorWp: Math.round(form.potenciaInversorWp * 1000) })} disabled={updateDim.isLoading}>
+              <Btn onClick={() => updateDim.mutate({ propostaId, ...form, potenciaInversorWp: Math.round(form.potenciaInversorWp * 1000),
+                pctSimultaneidade: form.pctSimultaneidade === '' ? null : Math.min(100, Math.max(0, Number(form.pctSimultaneidade))) })} disabled={updateDim.isLoading}>
                 {updateDim.isLoading ? '⏳ Recalculando...' : '✔ Salvar e Recalcular'}
               </Btn>
             </div>
@@ -2528,7 +2543,7 @@ function PropostaDetailPageInner() {
           </>
         ) : (
           <>
-            {tab === 'dimensionamento' && <TabDimensionamento dim={dimensionamento} equips={equipamentos} propostaId={propostaId} abrirEmEdicao={abrirEmEdicao} />}
+            {tab === 'dimensionamento' && <TabDimensionamento dim={dimensionamento} equips={equipamentos} propostaId={propostaId} abrirEmEdicao={abrirEmEdicao} af={analiseFinanceira} />}
             {tab === 'financeiro'      && <TabFinanceiro af={analiseFinanceira} />}
             {tab === 'precificacao'    && <TabPrecificacao prec={precificacao} propostaId={propostaId} />}
             {tab === 'pagamento'       && <TabPagamento condicoes={condicoesComerciais} propostaId={propostaId} isServico={false} valorReferencia={Number(precificacao?.precoFinal ?? 0)} />}
