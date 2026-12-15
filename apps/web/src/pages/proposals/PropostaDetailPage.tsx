@@ -63,7 +63,15 @@ function Pill({ children, color }: { children: React.ReactNode; color?: string }
 }
 
 // ─── KPI CARD ────────────────────────────────────────────────────────
-function KpiCard({ label, value, color, icon, large }: { label: string; value: string; color: string; icon: string; large?: boolean }) {
+// Explica em palavras o "% de compensação" (geração anual ÷ consumo anual)
+function textoCoberturaConsumo(pct: number): string {
+  if (!isFinite(pct) || pct <= 0) return ''
+  if (pct >= 100.5) return `gera ${Math.round(pct - 100)}% a mais que o consumo no ano`
+  if (pct >= 99.5)  return 'gera no ano o mesmo que o cliente consome'
+  return `gera ${Math.round(pct)}% do consumo anual`
+}
+
+function KpiCard({ label, value, color, icon, large, sub, hint }: { label: string; value: string; color: string; icon: string; large?: boolean; sub?: string; hint?: string }) {
   return (
     <div style={{
       background: C.dark, borderRadius: 12, padding: large ? '16px 20px' : '12px 16px',
@@ -75,6 +83,7 @@ function KpiCard({ label, value, color, icon, large }: { label: string; value: s
         <p style={{ color: C.textDim, fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.07em', margin: 0, fontWeight: 600 }}>{label}</p>
       </div>
       <p style={{ color, fontSize: large ? 22 : 17, fontWeight: 800, margin: 0, fontFamily: 'monospace', lineHeight: 1 }}>{value}</p>
+      {sub && <p title={hint} style={{ color: C.textMuted, fontSize: 11, margin: '6px 0 0', lineHeight: 1.3, cursor: hint ? 'help' : undefined }}>{sub}</p>}
     </div>
   )
 }
@@ -329,7 +338,9 @@ function TabDimensionamento({ dim, equips, propostaId, abrirEmEdicao, af }: any)
   const kpisSecundarios = [
     { label: 'Potência Recom.',  value: formatKwp(dim.potenciaRecomendadaKwp),   color: C.textMuted, icon: '🎯' },
     { label: 'Área Estimada',    value: `${Number(dim.areaEstimadaM2).toFixed(1)} m²`, color: C.accent, icon: '📐' },
-    { label: '% Compensação',    value: formatPct(dim.percentualCompensacao),     color: C.green,     icon: '✅' },
+    { label: 'Cobertura do Consumo', value: formatPct(dim.percentualCompensacao), color: C.green, icon: '✅',
+      sub: textoCoberturaConsumo(Number(dim.percentualCompensacao)),
+      hint: 'Geração anual do sistema ÷ consumo anual do cliente. 100% = gera no ano o que o cliente consome; acima disso sobra crédito (válido por 60 meses).' },
     { label: 'Módulos',          value: String(dim.quantidadeModulos ?? '—'),     color: C.text,      icon: '🔲' },
   ]
 

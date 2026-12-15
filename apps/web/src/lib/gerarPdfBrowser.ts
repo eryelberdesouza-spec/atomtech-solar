@@ -462,7 +462,7 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
         <div class="kpi-card"><div class="kpi-label">Gera&ccedil;&atilde;o/M&ecirc;s</div><div class="kpi-value">${formatKwh(Number(dim?.geracaoAnualKwh ?? 0) / 12)} <span class="kpi-unit">/m&ecirc;s</span></div></div>
         <div class="kpi-card"><div class="kpi-label">&Aacute;rea Necess&aacute;ria</div><div class="kpi-value">${Number(dim?.areaEstimadaM2 ?? 0).toFixed(0)} <span class="kpi-unit">m&sup2;</span></div></div>
         <div class="kpi-card kpi-card-green"><div class="kpi-label">Consumo M&eacute;dio</div><div class="kpi-value">${formatKwh(dim?.consumoMedioMensalKwh)} <span class="kpi-unit">/m&ecirc;s</span></div></div>
-        <div class="kpi-card kpi-card-green"><div class="kpi-label">% Compensa&ccedil;&atilde;o</div><div class="kpi-value">${Number(dim?.percentualCompensacao ?? 0).toFixed(0)}<span class="kpi-unit">%</span></div></div>
+        <div class="kpi-card kpi-card-green"><div class="kpi-label">Cobertura do Consumo</div><div class="kpi-value">${Number(dim?.percentualCompensacao ?? 0).toFixed(0)}<span class="kpi-unit">%</span></div></div>
         <div class="kpi-card kpi-card-green"><div class="kpi-label">Economia/M&ecirc;s Est.</div><div class="kpi-value" style="font-size:18px">${formatCurrency(regrasGDDim ? af?.economiaMensalAno1 : dim?.economiaMensalEstimada)}</div></div>
       </div>
       ${(equips ?? []).length > 0 && tem('equipamentos') ? `
