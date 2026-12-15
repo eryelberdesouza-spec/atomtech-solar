@@ -1053,6 +1053,46 @@ app.get('/run-migration-condicao-fechamento', async (_, res) => {
 })
 
 // Sistemas híbridos/off-grid: baterias, wallbox e demais itens do kit.
+// Regras da GD 2027 (Fio B 75%, ECR, consumo simultâneo) — ver lib/regrasGD.ts.
+// Cria as colunas e preenche as premissas vazias com os valores da Neoenergia
+// Brasília (REH 3.614/2026). Não mexe em valor já preenchido. Idempotente.
+app.get('/run-migration-regras-gd-2027', async (_, res) => {
+  try {
+    const mysql2 = await import('mysql2/promise')
+    const conn = await mysql2.createConnection(process.env.DATABASE_URL!)
+    const criadas: string[] = []
+    const colunas: [string, string, string][] = [
+      ['premissas_config', 'tarifa_sem_impostos_kwh', 'DECIMAL(10,6) NULL'],
+      ['premissas_config', 'tarifa_scee_kwh',         'DECIMAL(10,6) NULL'],
+      ['premissas_config', 'fator_ecr',               'DECIMAL(5,2) NULL'],
+      ['premissas_config', 'ano_inicio_ecr',          'INT NULL'],
+      ['dimensionamento',  'pct_simultaneidade',      'DECIMAL(5,2) NULL'],
+    ]
+    for (const [tabela, coluna, tipo] of colunas) {
+      const [cols]: any = await conn.execute(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`, [tabela, coluna])
+      if (!cols.length) {
+        await conn.execute(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`)
+        criadas.push(`${tabela}.${coluna}`)
+      }
+    }
+    const { REGRAS_GD_PADRAO: R } = await import('./lib/regrasGD')
+    const [upd]: any = await conn.execute(
+      `UPDATE premissas_config SET
+         tusd_fio_b_bt           = COALESCE(tusd_fio_b_bt, ?),
+         tarifa_sem_impostos_kwh = COALESCE(tarifa_sem_impostos_kwh, ?),
+         tarifa_scee_kwh         = COALESCE(tarifa_scee_kwh, ?),
+         fator_ecr               = COALESCE(fator_ecr, ?),
+         ano_inicio_ecr          = COALESCE(ano_inicio_ecr, ?)`,
+      [R.tusdFioBKwh, R.tarifaSemImpostosKwh, R.tarifaSceeKwh, R.fatorEcrPct, R.anoInicioEcr])
+    await conn.end()
+    res.json({ ok: true, criadas, premissasAtualizadas: upd.affectedRows })
+  } catch (e: any) {
+    res.status(500).json({ ok: false, erro: e.message })
+  }
+})
+
 app.get('/run-migration-equipamento-bateria', async (_, res) => {
   try {
     const mysql2 = await import('mysql2/promise')
