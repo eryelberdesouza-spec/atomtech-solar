@@ -287,6 +287,8 @@ const CSS = `
     text-decoration: underline;
     text-transform: uppercase;
     margin: 4.5mm 0 1.8mm;
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
   .clausula {
@@ -774,12 +776,23 @@ function buildHtml(dados: any, formaPagamento: string, opts: { autoPrint?: boole
   <p class="clausula">
     <strong>CLÁUSULA 28ª</strong> — Este contrato será regido e interpretado, em todos os seus aspectos, de acordo com as leis brasileiras e com a regulamentação da ANEEL relativa à geração distribuída de energia elétrica, entre outros atos normativos, e estará sujeito a toda a legislação superveniente correlata com o objeto deste contrato.
   </p>
+  <p class="paragrafo">
+    <strong>PARÁGRAFO PRIMEIRO</strong> — A geração de energia, a economia e o prazo de retorno do investimento (payback) indicados na Proposta são <strong>estimativas</strong>, calculadas com dados históricos de irradiação solar, com o consumo informado pelo <strong>CONTRATANTE</strong> e com as tarifas, os tributos e as regras de compensação vigentes ou já publicadas na data da Proposta, cujas premissas nela constam e das quais o <strong>CONTRATANTE</strong> declara ter sido informado. Não constituem garantia de resultado, pois dependem de fatores alheios à <strong>CONTRATADA</strong>, tais como condições climáticas, sombreamento, hábitos de consumo, parcela da energia consumida no momento da geração, reajustes tarifários e disponibilidade da rede da Distribuidora.
+  </p>
+  <p class="paragrafo">
+    <strong>PARÁGRAFO SEGUNDO</strong> — Alterações legais, regulatórias ou tarifárias posteriores à data da Proposta — incluindo, sem se limitar a, mudanças nas regras do Sistema de Compensação de Energia Elétrica (Lei nº 14.300/2022), na cobrança da TUSD Fio B, no Encargo Complementar de Recursos – ECR (Lei nº 15.269/2025), na adoção da Tarifa Hora Certa ou de outras modalidades tarifárias por horário, na criação ou alteração de tributos, encargos e componentes tarifários e nos critérios de faturamento da Distribuidora — poderão alterar a economia obtida pelo <strong>CONTRATANTE</strong>, sem que isso caracterize inadimplemento da <strong>CONTRATADA</strong> ou dê direito a abatimento do preço, rescisão ou indenização.
+  </p>
+  <p class="paragrafo">
+    <strong>PARÁGRAFO TERCEIRO</strong> — O disposto nos parágrafos anteriores não afasta a responsabilidade da <strong>CONTRATADA</strong> pelo correto dimensionamento, fornecimento e instalação do Gerador Fotovoltaico conforme a Proposta e as normas técnicas aplicáveis, nem as garantias previstas neste contrato e as dos fabricantes.
+  </p>
 
   <!-- ── DO FORO ── -->
+  <div style="break-inside: avoid; page-break-inside: avoid;">
   <p class="secao-titulo">Do Foro</p>
   <p class="clausula">
     As partes elegem o foro da cidade de <strong>${cidade}</strong> para dirimir as questões oriundas deste contrato, com renúncia de qualquer outro, por mais privilegiado que seja.
   </p>
+  </div>
 
   <p class="clausula" style="margin-top:3mm;">
     E por estarem as partes, <strong>CONTRATANTE</strong> e <strong>CONTRATADA</strong>, em pleno acordo com o disposto neste instrumento particular (PROPOSTA nº <strong>${numProposta}</strong> de <strong>${dataEmissao}</strong>), assinam-no eletronicamente, sem necessidade de testemunhas, ou fisicamente na presença de duas testemunhas, em 2 (duas) vias de igual teor e forma, destinando-se uma via para cada contratante.

@@ -10,6 +10,14 @@ const formatCurrency = (v: number | string | null | undefined): string => {
 }
 const formatKwh = (v: number | string | null | undefined): string =>
   `${Number(v ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kWh`
+// "2 anos e 1 mês" — para o payback dentro de frase (o KPI usa a forma curta)
+const paybackPorExtenso = (meses: number): string => {
+  const a = Math.floor(meses / 12), m = meses % 12
+  const pa = a ? `${a} ${a === 1 ? 'ano' : 'anos'}` : ''
+  const pm = m ? `${m} ${m === 1 ? 'm&ecirc;s' : 'meses'}` : ''
+  return [pa, pm].filter(Boolean).join(' e ') || '&mdash;'
+}
+
 const formatPayback = (meses: number): string => {
   const anos = Math.floor(meses / 12); const m = meses % 12
   if (anos === 0) return `${m} meses`
@@ -492,7 +500,7 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
   const regrasGD: any = (af?.fluxoCaixaJson ?? af?.fluxoCaixa ?? [])[0]?.regrasGD
   const notaRegulatoria = regrasGD ? `
       <p style="font-size:9px;line-height:1.45;color:#777;margin:10px 0 0;text-align:justify">
-        <strong>Premissas regulat&oacute;rias:</strong> o c&aacute;lculo considera o Fio B da Lei 14.300/2022 (75% em 2027, 90% em 2028 e 100% a partir de 2029)
+        <strong>&sup1; Premissas do c&aacute;lculo:</strong> economia e retorno s&atilde;o estimativas. O c&aacute;lculo considera o Fio B da Lei 14.300/2022 (75% em 2027, 90% em 2028 e 100% a partir de 2029)
         e o Encargo Complementar de Recursos &ndash; ECR (Lei 15.269/2025, REN ANEEL 1.176/2026), a partir de janeiro/${regrasGD.anoInicioEcr ?? 2027},
         com fator de ${(Number(regrasGD.fatorEcr ?? 0) * 100).toFixed(1).replace('.', ',')}% (estimativa da ANEEL, sujeita a revis&atilde;o).
         Ambos incidem apenas sobre a energia injetada na rede; a energia consumida no momento da gera&ccedil;&atilde;o n&atilde;o &eacute; afetada.
@@ -511,7 +519,7 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
   const secAnalise = tem('analise_financeira') ? sec('An&aacute;lise Financeira do Investimento', `
       <div class="highlight-box"><p>Investimento de <strong>${formatCurrency(precoFinal)}</strong> com infla&ccedil;&atilde;o energ&eacute;tica de 9,5% a.a. e 25 anos de vida &uacute;til.</p></div>
       <div class="kpi-grid">
-        <div class="kpi-card"><div class="kpi-label">Payback Simples</div><div class="kpi-value" style="font-size:19px">${formatPayback(Number(af?.paybackSimplesMeses ?? 0))}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Payback Simples${regrasGD ? '&sup1;' : ''}</div><div class="kpi-value" style="font-size:19px">${formatPayback(Number(af?.paybackSimplesMeses ?? 0))}</div></div>
         <div class="kpi-card"><div class="kpi-label">VPL (25 anos)</div><div class="kpi-value" style="font-size:16px">${formatCurrency(af?.vpl)}</div></div>
         <div class="kpi-card"><div class="kpi-label">TIR</div><div class="kpi-value">${(Number(af?.tir ?? 0) * 100).toFixed(2)}<span class="kpi-unit">%</span></div></div>
       </div>
@@ -581,11 +589,15 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
 
   // ── CONDIÇÕES COMERCIAIS ─────────────────────────────────────────────────
   const prazoExecucaoSolar = prop?.prazoExecucao ?? null
+  // Proposta sem a Análise Financeira (caso típico do "direto ao ponto"): o
+  // payback aparece na caixa de Condições Comerciais, ligado à nota pelo "¹"
+  // (o "*" já é usado pela nota do financiamento bancário).
+  const paybackNasCondicoes = Boolean(regrasGD) && !tem('analise_financeira') && Number(af?.paybackSimplesMeses) > 0
   // Sem fluxo de caixa nem análise no PDF, a nota vai logo abaixo da economia estimada
   const notasNasCondicoesHtml = notaNasCondicoes && notaRegulatoria
     ? notaRegulatoria.replace('margin:10px 0 0', 'margin:-4px 0 12px') : ''
   const secCondicoes = tem('condicoes_comerciais') ? sec('Condi&ccedil;&otilde;es Comerciais', `
-      <div class="highlight-box"><p>Investimento Total: <strong>${formatCurrency(precoFinal)}</strong> &middot; Economia Estimada: <strong>${formatCurrency(af?.economiaMensalAno1)}/m&ecirc;s</strong></p></div>
+      <div class="highlight-box"><p>Investimento Total: <strong>${formatCurrency(precoFinal)}</strong> &middot; Economia Estimada: <strong>${formatCurrency(af?.economiaMensalAno1)}/m&ecirc;s</strong>${paybackNasCondicoes ? '&sup1;' : ''}</p>${paybackNasCondicoes ? `<p style="margin-top:4px">Retorno estimado do investimento (payback): <strong>${paybackPorExtenso(Number(af.paybackSimplesMeses))}</strong>&sup1;</p>` : ''}</div>
       ${notasNasCondicoesHtml}
       ${prazoExecucaoSolar ? `<div style="margin-top:12px;padding:12px 16px;background:#F5A62310;border-left:3px solid #F5A623;border-radius:4px;break-inside:avoid;page-break-inside:avoid"><span style="font-size:11px;font-weight:700;color:#666;text-transform:uppercase;letter-spacing:.05em">Prazo de Execu&ccedil;&atilde;o</span><p style="margin:4px 0 0;font-weight:600;color:#0E2040;font-size:14px">${prazoExecucaoSolar}</p></div>` : ''}
       ${tem('formas_pagamento') ? `
