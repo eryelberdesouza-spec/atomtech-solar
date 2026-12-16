@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════
 
 import { JOST_FONT_FACE_CSS } from './jostFontEmbed'
+import { simularConta, htmlSimulacaoConta } from './simulacaoConta'
 
 const formatCurrency = (v: number | string | null | undefined): string => {
   const n = Number(v ?? 0)
@@ -464,6 +465,12 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
 
   // ── DIMENSIONAMENTO ──────────────────────────────────────────────────────
   const regrasGDDim = Boolean((af?.fluxoCaixaJson ?? af?.fluxoCaixa ?? [])[0]?.regrasGD)
+  // Simulação da conta antes × depois (só em análise calculada com Fio B + ECR).
+  // Com a Análise Financeira no PDF, ocupa o lugar da "Redução da Conta";
+  // sem ela (proposta direta), sai no fim do Dimensionamento.
+  const simConta = regrasGDDim
+    ? simularConta(dim, (af?.fluxoCaixaJson ?? af?.fluxoCaixa ?? [])[0]?.regrasGD, fat) : null
+  const simContaHtml = simConta ? htmlSimulacaoConta(simConta, Number(af?.economiaMensalAno1) || undefined) : ''
   const secDimensionamento = tem('dimensionamento') ? sec('Dimensionamento do Sistema', `
       <div class="kpi-grid">
         <div class="kpi-card"><div class="kpi-label">Pot&ecirc;ncia Proposta</div><div class="kpi-value">${Number(dim?.potenciaFinalKwp ?? 0).toFixed(2)} <span class="kpi-unit">kWp</span></div></div>
@@ -488,7 +495,7 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
             </tr>`).join('')}
           </tbody>
         </table>
-      </div>` : ''}`) : ''
+      </div>` : ''}${!tem('analise_financeira') ? simContaHtml : ''}`) : ''
 
   // ── ANÁLISE FINANCEIRA ───────────────────────────────────────────────────
   // Observação regulatória (desde 14/12/2026). Fica logo abaixo da tabela do
@@ -529,7 +536,7 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
         <div class="comp-card comp-rf"><div class="comp-label">Renda Fixa</div><div class="comp-value">${formatCurrency(af?.comparativoRendaFixa25a)}</div><div class="comp-badge" style="color:#1a56c4">~7,4% a.a.</div></div>
         <div class="comp-card comp-solar"><div class="comp-label">Sistema Solar</div><div class="comp-value">${formatCurrency(af?.saldo25Anos)}</div><div class="comp-badge">Melhor retorno</div></div>
       </div>
-      ${tem('reducao_conta') ? `
+      ${tem('reducao_conta') && simContaHtml ? simContaHtml : tem('reducao_conta') ? `
       <div style="margin-top:16px">
         <div class="section-sub">Redu&ccedil;&atilde;o da Conta de Energia</div>
         <div class="reducao-grid">
@@ -597,8 +604,8 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
   const notasNasCondicoesHtml = notaNasCondicoes && notaRegulatoria
     ? notaRegulatoria.replace('margin:10px 0 0', 'margin:-4px 0 12px') : ''
   const secCondicoes = tem('condicoes_comerciais') ? sec('Condi&ccedil;&otilde;es Comerciais', `
-      <div class="highlight-box"><p>Investimento Total: <strong>${formatCurrency(precoFinal)}</strong> &middot; Economia Estimada: <strong>${formatCurrency(af?.economiaMensalAno1)}/m&ecirc;s</strong>${paybackNasCondicoes ? '&sup1;' : ''}</p>${paybackNasCondicoes ? `<p style="margin-top:4px">Retorno estimado do investimento (payback): <strong>${paybackPorExtenso(Number(af.paybackSimplesMeses))}</strong>&sup1;</p>` : ''}</div>
-      ${notasNasCondicoesHtml}
+      <div style="break-inside:avoid;page-break-inside:avoid"><div class="highlight-box"><p>Investimento Total: <strong>${formatCurrency(precoFinal)}</strong> &middot; Economia Estimada: <strong>${formatCurrency(af?.economiaMensalAno1)}/m&ecirc;s</strong>${paybackNasCondicoes ? '&sup1;' : ''}</p>${paybackNasCondicoes ? `<p style="margin-top:4px">Retorno estimado do investimento (payback): <strong>${paybackPorExtenso(Number(af.paybackSimplesMeses))}</strong>&sup1;</p>` : ''}</div>
+      ${notasNasCondicoesHtml}</div>
       ${prazoExecucaoSolar ? `<div style="margin-top:12px;padding:12px 16px;background:#F5A62310;border-left:3px solid #F5A623;border-radius:4px;break-inside:avoid;page-break-inside:avoid"><span style="font-size:11px;font-weight:700;color:#666;text-transform:uppercase;letter-spacing:.05em">Prazo de Execu&ccedil;&atilde;o</span><p style="margin:4px 0 0;font-weight:600;color:#0E2040;font-size:14px">${prazoExecucaoSolar}</p></div>` : ''}
       ${tem('formas_pagamento') ? `
       <div style="margin-top:14px">
