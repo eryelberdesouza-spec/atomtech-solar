@@ -261,6 +261,8 @@ export function calcularFinanceiro(input: FinancialInput): FinancialResult {
   // fluxo_caixa_json) — o PDF usa para escrever a observação com o fator certo.
   fluxoCaixa[0].regrasGD = {
     pctInstantaneo: pctInst, fatorEcr, anoInicioEcr: anoEcr, anoInicioFluxo: anoBase + 1,
+    // frações da tarifa sem impostos — o PDF monta a simulação da conta com elas
+    fioBPctTarifa: fioBPct, sceePctTarifa: sceePct,
   }
 
   // Fio B / ECR do ano 1 (para exibição)

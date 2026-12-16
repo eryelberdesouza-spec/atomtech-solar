@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════
 
 import { JOST_FONT_FACE_CSS } from './jostFontEmbed'
+import { simularConta, htmlSimulacaoConta } from './simulacaoConta'
 
 const formatCurrency = (v: number | string | null | undefined): string => {
   const n = Number(v ?? 0)
@@ -464,6 +465,12 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
 
   // ── DIMENSIONAMENTO ──────────────────────────────────────────────────────
   const regrasGDDim = Boolean((af?.fluxoCaixaJson ?? af?.fluxoCaixa ?? [])[0]?.regrasGD)
+  // Simulação da conta antes × depois (só em análise calculada com Fio B + ECR).
+  // Com a Análise Financeira no PDF, ocupa o lugar da "Redução da Conta";
+  // sem ela (proposta direta), sai no fim do Dimensionamento.
+  const simConta = regrasGDDim
+    ? simularConta(dim, (af?.fluxoCaixaJson ?? af?.fluxoCaixa ?? [])[0]?.regrasGD, fat) : null
+  const simContaHtml = simConta ? htmlSimulacaoConta(simConta, Number(af?.economiaMensalAno1) || undefined) : ''
   const secDimensionamento = tem('dimensionamento') ? sec('Dimensionamento do Sistema', `
       <div class="kpi-grid">
         <div class="kpi-card"><div class="kpi-label">Pot&ecirc;ncia Proposta</div><div class="kpi-value">${Number(dim?.potenciaFinalKwp ?? 0).toFixed(2)} <span class="kpi-unit">kWp</span></div></div>
@@ -488,7 +495,7 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
             </tr>`).join('')}
           </tbody>
         </table>
-      </div>` : ''}`) : ''
+      </div>` : ''}${!tem('analise_financeira') ? simContaHtml : ''}`) : ''
 
   // ── ANÁLISE FINANCEIRA ───────────────────────────────────────────────────
   // Observação regulatória (desde 14/12/2026). Fica logo abaixo da tabela do
@@ -517,75 +524,6 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
   const custoAntesConta = Number(fat?.valorTotal || 0)
     || (regrasGD ? Number(dim?.consumoMedioMensalKwh || 0) * Number(dim?.tarifaUsada || 0) : 0)
 
-  // ── SIMULAÇÃO DA CONTA COM O SISTEMA (2026-12-16) ──────────────────────
-  // Pedido do usuário: o valor mensal que o cliente vai pagar costuma decidir
-  // o fechamento. "Antes − economia" (bloco antigo) zerava a conta de quem
-  // gera mais do que consome e ignorava iluminação pública e taxa mínima.
-  // Conta média de um mês do 1º ano do fluxo, pela tarifa ATUAL:
-  //   simultâneo S = min(C, %simult × G)  → não passa pela rede
-  //   rede R = C − S; injetado I = G − S; compensado K = min(I, R)
-  //   energia faturada E = R − K (× tarifa)
-  //   Fio B + ECR sobre K (fração da tarifa tirada do ano 1 do fluxo, que
-  //   já usa o cronograma do Fio B e o fator do ECR das premissas)
-  //   taxa mínima: Lei 14.300 art. 16 — piso, só quando R < mínimo; 100 kWh
-  //   (trifásico, conservador: a fase do cliente não é cadastrada)
-  //   + iluminação pública da fatura (a tarifa da fatura já é sem ela)
-  // Sem análise calculada pelas regras novas (proposta antiga) não sai.
-  const simConta = (() => {
-    const fluxo: any[] = af?.fluxoCaixaJson ?? af?.fluxoCaixa ?? []
-    const a1 = fluxo[1]
-    const C = Number(dim?.consumoMedioMensalKwh || 0)
-    const T = Number(dim?.tarifaUsada || 0)
-    if (!regrasGD || !a1 || C <= 0 || T <= 0) return null
-    const sim = Math.min(1, Math.max(0, Number(regrasGD.pctInstantaneo ?? 0.2)))
-    const geracaoAno1 = Number(a1.geracaoKwh || 0)
-    const injAno1 = geracaoAno1 * (1 - sim)
-    const f = injAno1 > 0 && Number(a1.tarifa) > 0
-      ? (Number(a1.custoFioB || 0) + Number(a1.custoEcr || 0)) / (injAno1 * Number(a1.tarifa)) : 0
-    const G = geracaoAno1 / 12
-    const S = Math.min(C, G * sim)
-    const R = C - S
-    const I = G - S
-    const K = Math.min(I, R)
-    const E = R - K
-    const MINIMO_KWH = 100
-    const energia = E * T
-    const encargos = K * T * f
-    const minimo = R < MINIMO_KWH ? Math.max(0, MINIMO_KWH * T - energia - encargos) : 0
-    const cip = Number(fat?.cip || 0)
-    const depois = energia + encargos + minimo + cip
-    const antes = Number(fat?.valorTotal || 0) || C * T + cip
-    return {
-      ano: Number(regrasGD.anoInicioFluxo || new Date().getFullYear() + 1),
-      C, G, simPct: sim * 100, K, E, credito: Math.max(0, I - K),
-      energia, encargos, minimo, cip, antes, depois, economia: Math.max(0, antes - depois),
-    }
-  })()
-  const kwh = (v: number) => `${Math.round(v).toLocaleString('pt-BR')} kWh`
-  const simContaHtml = simConta ? `
-      <div style="margin-top:16px;break-inside:avoid;page-break-inside:avoid">
-        <div class="section-sub">Simula&ccedil;&atilde;o da Conta de Energia &mdash; ${simConta.ano}&sup2;</div>
-        <div class="reducao-grid">
-          <div><div class="reducao-header">Conta Atual</div><div class="reducao-cell"><div class="reducao-label">${fat?.valorTotal ? 'Fatura de refer&ecirc;ncia' : 'Consumo &times; tarifa'}</div><div class="reducao-value">${formatCurrency(simConta.antes)}</div></div></div>
-          <div><div class="reducao-header">Conta Estimada com o Sistema</div><div class="reducao-cell"><div class="reducao-label">M&eacute;dia mensal</div><div class="reducao-value">${formatCurrency(simConta.depois)}</div></div></div>
-          <div><div class="reducao-header">Redu&ccedil;&atilde;o Mensal</div><div class="reducao-cell"><div class="reducao-label">Estimada</div><div class="reducao-value economia">${formatCurrency(simConta.economia)}</div></div></div>
-        </div>
-        <table style="font-size:11px;margin-top:8px;width:100%;border-collapse:collapse">
-          <tbody>
-            ${simConta.E >= 1 ? `<tr><td>Energia da rede n&atilde;o compensada (${kwh(simConta.E)})</td><td style="text-align:right">${formatCurrency(simConta.energia)}</td></tr>` : ''}
-            <tr><td>Fio B e ECR sobre a energia compensada (${kwh(simConta.K)})</td><td style="text-align:right">${formatCurrency(simConta.encargos)}</td></tr>
-            ${simConta.minimo > 0 ? `<tr><td>Complemento at&eacute; o faturamento m&iacute;nimo</td><td style="text-align:right">${formatCurrency(simConta.minimo)}</td></tr>` : ''}
-            ${simConta.cip > 0 ? `<tr><td>Contribui&ccedil;&atilde;o de ilumina&ccedil;&atilde;o p&uacute;blica</td><td style="text-align:right">${formatCurrency(simConta.cip)}</td></tr>` : ''}
-            <tr><td><strong>Conta estimada com o sistema</strong></td><td style="text-align:right"><strong>${formatCurrency(simConta.depois)}</strong></td></tr>
-          </tbody>
-        </table>
-        <p style="font-size:9px;line-height:1.45;color:#777;margin:8px 0 0;text-align:justify">
-          <strong>&sup2; Simula&ccedil;&atilde;o aproximada</strong> da conta m&eacute;dia mensal em ${simConta.ano}, pela tarifa atual (sem reajustes nem bandeiras tarif&aacute;rias),
-          com consumo m&eacute;dio de ${kwh(simConta.C)}/m&ecirc;s e gera&ccedil;&atilde;o estimada de ${kwh(simConta.G)}/m&ecirc;s, dos quais ${simConta.simPct.toFixed(0)}% consumidos no momento da gera&ccedil;&atilde;o.
-          Sobre a energia compensada incidem o Fio B (Lei 14.300/2022) e o ECR com fator estimado de ${(Number(regrasGD?.fatorEcr ?? 0) * 100).toFixed(1).replace('.', ',')}% (estimativa preliminar da ANEEL, sujeita a revis&atilde;o).
-          ${simConta.credito > 0 ? `A gera&ccedil;&atilde;o excedente (cerca de ${kwh(simConta.credito)}/m&ecirc;s) vira cr&eacute;dito para os meses seguintes e n&atilde;o reduz esta conta. ` : ''}${simConta.cip > 0 ? '' : 'N&atilde;o inclui a contribui&ccedil;&atilde;o de ilumina&ccedil;&atilde;o p&uacute;blica. '}O valor de cada m&ecirc;s varia com o consumo e a gera&ccedil;&atilde;o.
-        </p>
-      </div>` : ''
   const secAnalise = tem('analise_financeira') ? sec('An&aacute;lise Financeira do Investimento', `
       <div class="highlight-box"><p>Investimento de <strong>${formatCurrency(precoFinal)}</strong> com infla&ccedil;&atilde;o energ&eacute;tica de 9,5% a.a. e 25 anos de vida &uacute;til.</p></div>
       <div class="kpi-grid">
@@ -667,9 +605,8 @@ export function gerarHTML(data: any, opts: { autoPrint?: boolean; serverSide?: b
   const notasNasCondicoesHtml = notaNasCondicoes && notaRegulatoria
     ? notaRegulatoria.replace('margin:10px 0 0', 'margin:-4px 0 12px') : ''
   const secCondicoes = tem('condicoes_comerciais') ? sec('Condi&ccedil;&otilde;es Comerciais', `
-      <div class="highlight-box"><p>Investimento Total: <strong>${formatCurrency(precoFinal)}</strong> &middot; Economia Estimada: <strong>${formatCurrency(af?.economiaMensalAno1)}/m&ecirc;s</strong>${paybackNasCondicoes ? '&sup1;' : ''}</p>${paybackNasCondicoes ? `<p style="margin-top:4px">Retorno estimado do investimento (payback): <strong>${paybackPorExtenso(Number(af.paybackSimplesMeses))}</strong>&sup1;</p>` : ''}</div>
-      ${notasNasCondicoesHtml}
-      ${!tem('analise_financeira') ? simContaHtml : ''}
+      <div style="break-inside:avoid;page-break-inside:avoid"><div class="highlight-box"><p>Investimento Total: <strong>${formatCurrency(precoFinal)}</strong> &middot; Economia Estimada: <strong>${formatCurrency(af?.economiaMensalAno1)}/m&ecirc;s</strong>${paybackNasCondicoes ? '&sup1;' : ''}</p>${paybackNasCondicoes ? `<p style="margin-top:4px">Retorno estimado do investimento (payback): <strong>${paybackPorExtenso(Number(af.paybackSimplesMeses))}</strong>&sup1;</p>` : ''}</div>
+      ${notasNasCondicoesHtml}</div>
       ${prazoExecucaoSolar ? `<div style="margin-top:12px;padding:12px 16px;background:#F5A62310;border-left:3px solid #F5A623;border-radius:4px;break-inside:avoid;page-break-inside:avoid"><span style="font-size:11px;font-weight:700;color:#666;text-transform:uppercase;letter-spacing:.05em">Prazo de Execu&ccedil;&atilde;o</span><p style="margin:4px 0 0;font-weight:600;color:#0E2040;font-size:14px">${prazoExecucaoSolar}</p></div>` : ''}
       ${tem('formas_pagamento') ? `
       <div style="margin-top:14px">

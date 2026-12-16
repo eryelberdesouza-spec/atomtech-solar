@@ -378,7 +378,7 @@ export interface FluxoCaixaAnual {
   custoFioB?: number           // R$ no ano — Fio B sobre a energia compensada
   custoEcr?: number            // R$ no ano — ECR sobre a energia compensada
   // Só no ano 0: premissas regulatórias usadas no cálculo
-  regrasGD?: { pctInstantaneo: number; fatorEcr: number; anoInicioEcr: number; anoInicioFluxo: number }
+  regrasGD?: { pctInstantaneo: number; fatorEcr: number; anoInicioEcr: number; anoInicioFluxo: number; fioBPctTarifa?: number; sceePctTarifa?: number }
 }
 
 export interface AnaliseFinanceira {
