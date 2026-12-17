@@ -61,6 +61,9 @@ export default function App() {
               <Route path="/propostas/:id" element={<PropostaDetailPage />} />
               <Route path="/clientes" element={<ClientesPage />} />
               <Route path="/clientes/:id" element={<ClienteDetailPage />} />
+              {/* Só o lançamento: a aba Faturas saiu do menu em 26/08, mas o
+                  botão "+ Lançar" da ficha do cliente ainda usa esta tela */}
+              <Route path="/faturas/nova" element={<NovaFaturaPage />} />
               <Route path="/operacional" element={<Navigate to="/ordens-servico" replace />} />
               <Route path="/ordens-servico" element={<OrdensServicoPage />} />
               <Route path="/ordens-servico/:id" element={<OrdemServicoDetailPage />} />

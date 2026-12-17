@@ -494,7 +494,7 @@ export function ClienteDetailPage() {
                 <p style={{ color: C.text, fontSize: 13, fontWeight: 600, margin: 0 }}>Faturas de Energia</p>
                 {totalFaturas > 0 && <span style={{ background: `${C.solar}20`, color: C.solar, fontSize: 10, fontWeight: 700, borderRadius: 5, padding: '2px 7px' }}>{totalFaturas}</span>}
               </div>
-              <Btn variant="ghost" size="sm" onClick={() => navigate('/faturas/nova')}>+ Lançar</Btn>
+              <Btn variant="ghost" size="sm" onClick={() => navigate(`/faturas/nova?clienteId=${clienteId}`)}>+ Lançar</Btn>
             </div>
             {!faturas?.length ? (
               <div style={{ padding: '24px', textAlign: 'center', color: C.textDim, fontSize: 13 }}>Nenhuma fatura cadastrada</div>

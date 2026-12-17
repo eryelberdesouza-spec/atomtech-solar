@@ -2,7 +2,7 @@
 // Faturas — Lista geral + Formulário de nova fatura
 // ═══════════════════════════════════════════════════════════════════
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { trpc } from '../../lib/trpc'
 import { formatCurrency } from '../../lib/utils'
 import { Btn, Card, Input, Select, PageWrapper, SectionHeader, EmptyState, Spinner, C } from '../../components/ui'
@@ -216,7 +216,13 @@ function FormSection({ icon, title, children }: { icon: string; title: string; c
 
 export function NovaFaturaPage() {
   const navigate = useNavigate()
-  const [clienteId, setClienteId] = useState('')
+  // Vindo da ficha do cliente (?clienteId=), o cliente já vem fixo e, ao
+  // salvar ou cancelar, volta para a ficha dele.
+  const [params] = useSearchParams()
+  const clienteFixo = Number(params.get('clienteId')) || null
+  const [clienteId, setClienteId] = useState(clienteFixo ? String(clienteFixo) : '')
+  const utils = trpc.useUtils()
+  const voltar = () => (clienteFixo ? navigate(`/clientes/${clienteFixo}`) : navigate(-1))
   const [form, setForm] = useState({
     distribuidora:        '',
     referencia:           '',
@@ -243,8 +249,14 @@ export function NovaFaturaPage() {
   const set     = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
   const setHist = (i: number, k: string, v: string) => setHistorico(h => h.map((item, idx) => idx === i ? { ...item, [k]: v } : item))
 
-  const { data: clientes }  = trpc.cliente.list.useQuery({ porPagina: 100 })
-  const createMutation = trpc.fatura.create.useMutation({ onSuccess: () => navigate('/faturas') })
+  const { data: clientes }  = trpc.cliente.list.useQuery({ porPagina: 1000 }, { enabled: !clienteFixo })
+  const { data: clienteSel } = trpc.cliente.byId.useQuery({ id: clienteFixo ?? 0 }, { enabled: !!clienteFixo })
+  const createMutation = trpc.fatura.create.useMutation({
+    onSuccess: () => {
+      if (clienteFixo) utils.fatura.byCliente.invalidate({ clienteId: clienteFixo })
+      voltar()
+    },
+  })
 
   const clienteOptions = [
     { value: '', label: 'Selecione o cliente...' },
@@ -292,7 +304,7 @@ export function NovaFaturaPage() {
     <PageWrapper>
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-        <button onClick={() => navigate('/faturas')} style={{
+        <button onClick={voltar} style={{
           background: `${C.darkBorder}40`, border: 'none', color: C.textMuted,
           cursor: 'pointer', fontSize: 16, width: 34, height: 34, borderRadius: 9,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -308,7 +320,11 @@ export function NovaFaturaPage() {
 
           {/* Cliente */}
           <FormSection icon="👤" title="Cliente">
-            <Select label="Cliente *" options={clienteOptions} value={clienteId} onChange={e => setClienteId(e.target.value)} />
+            {clienteFixo ? (
+              <div style={{ color: C.text, fontSize: 14, fontWeight: 600 }}>{(clienteSel as any)?.nome ?? 'Carregando...'}</div>
+            ) : (
+              <Select label="Cliente *" options={clienteOptions} value={clienteId} onChange={e => setClienteId(e.target.value)} />
+            )}
           </FormSection>
 
           {/* Dados da Fatura */}
@@ -512,7 +528,7 @@ export function NovaFaturaPage() {
             </Btn>
             <Btn
               variant="ghost"
-              onClick={() => navigate('/faturas')}
+              onClick={voltar}
               style={{ width: '100%', justifyContent: 'center' }}
             >
               Cancelar
