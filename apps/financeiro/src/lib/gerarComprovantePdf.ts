@@ -173,7 +173,7 @@ function headerHtml(empresa: EmpresaInfo, logoDataUrl: string | null): string {
     ? `<div style="width:64px;height:64px;background:#0F1A2E;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:6px;flex-shrink:0;">
          <img src="${logoDataUrl}" alt="Logo" style="max-height:48px;max-width:48px;object-fit:contain;" />
        </div>`
-    : `<div style="width:56px;height:56px;background:#1E40AF;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:20px;">${(empresa.nome || 'A')[0].toUpperCase()}</div>`
+    : `<div style="width:56px;height:56px;background:#1E40AF;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:24px;">${(empresa.nome || 'A')[0].toUpperCase()}</div>`
 
   // Endereço da empresa
   const endEmp: string[] = []
@@ -191,24 +191,24 @@ function headerHtml(empresa: EmpresaInfo, logoDataUrl: string | null): string {
     <div style="display:flex;align-items:flex-start;gap:16px;margin-bottom:8px;">
       ${logoTag}
       <div style="flex:1;">
-        <div style="font-size:19px;font-weight:900;color:#1E293B;letter-spacing:-0.5px;line-height:1.1;">
+        <div style="font-size:22px;font-weight:900;color:#1E293B;letter-spacing:-0.5px;line-height:1.1;">
           ${empresa.nome}
         </div>
-        <div style="font-size:10px;color:#64748B;margin-top:2px;letter-spacing:0.02em;">
+        <div style="font-size:11.5px;color:#64748B;margin-top:2px;letter-spacing:0.02em;">
           AGF — Atom Gestão Financeira
         </div>
-        <div style="margin-top:5px;font-size:10.5px;color:#475569;line-height:1.6;">
+        <div style="margin-top:5px;font-size:12px;color:#475569;line-height:1.6;">
           CNPJ: ${fmtCnpj(empresa.cnpj)}
           ${empresa.telefone ? ` &nbsp;·&nbsp; Tel: ${empresa.telefone}` : ''}
           ${empresa.email    ? ` &nbsp;·&nbsp; ${empresa.email}` : ''}
         </div>
-        ${endEmp.length ? `<div style="font-size:10px;color:#64748B;line-height:1.5;">${endEmp.join(' &nbsp;·&nbsp; ')}</div>` : ''}
-        ${pixLabel         ? `<div style="font-size:10px;color:#1D4ED8;margin-top:2px;">${pixLabel}</div>` : ''}
-        ${empresa.bancoNome ? `<div style="font-size:10px;color:#475569;">Banco: ${empresa.bancoNome}${empresa.bancoAgencia ? ` &nbsp;Ag: ${empresa.bancoAgencia}` : ''}${empresa.bancoConta ? ` &nbsp;Conta: ${empresa.bancoConta}` : ''}${empresa.bancoTipo ? ` (${empresa.bancoTipo})` : ''}</div>` : ''}
+        ${endEmp.length ? `<div style="font-size:11.5px;color:#64748B;line-height:1.5;">${endEmp.join(' &nbsp;·&nbsp; ')}</div>` : ''}
+        ${pixLabel         ? `<div style="font-size:11.5px;color:#1D4ED8;margin-top:2px;">${pixLabel}</div>` : ''}
+        ${empresa.bancoNome ? `<div style="font-size:11.5px;color:#475569;">Banco: ${empresa.bancoNome}${empresa.bancoAgencia ? ` &nbsp;Ag: ${empresa.bancoAgencia}` : ''}${empresa.bancoConta ? ` &nbsp;Conta: ${empresa.bancoConta}` : ''}${empresa.bancoTipo ? ` (${empresa.bancoTipo})` : ''}</div>` : ''}
       </div>
       <div style="text-align:right;min-width:120px;">
-        <div style="font-size:9px;color:#94A3B8;text-transform:uppercase;letter-spacing:0.06em;">Emitido em</div>
-        <div style="font-size:11px;color:#475569;font-weight:600;">${emitidoEm}</div>
+        <div style="font-size:11px;color:#94A3B8;text-transform:uppercase;letter-spacing:0.06em;">Emitido em</div>
+        <div style="font-size:13px;color:#475569;font-weight:600;">${emitidoEm}</div>
       </div>
     </div>
     <hr style="border:none;border-top:2px solid #1E40AF;margin:10px 0 14px;" />
@@ -220,22 +220,22 @@ function headerHtml(empresa: EmpresaInfo, logoDataUrl: string | null): string {
 function campo(label: string, value: string | null | undefined, destaque = false): string {
   if (!value || value === '—') return ''
   return `
-    <div style="display:flex;border-bottom:1px solid #E2E8F0;padding:6px 0;gap:8px;${destaque ? 'background:#EFF6FF;margin:0 -4px;padding:6px 4px;' : ''}">
-      <div style="flex:0 0 190px;font-size:10px;font-weight:700;color:#64748B;text-transform:uppercase;letter-spacing:0.04em;">${label}</div>
-      <div style="flex:1;font-size:12px;color:#1E293B;font-weight:${destaque ? '700' : '500'};">${value}</div>
+    <div style="display:flex;border-bottom:1px solid #E2E8F0;padding:7px 0;gap:10px;line-height:1.4;${destaque ? 'background:#EFF6FF;margin:0 -6px;padding:8px 6px;' : ''}">
+      <div style="flex:0 0 215px;font-size:11.5px;font-weight:600;color:#475569;text-transform:uppercase;letter-spacing:0.02em;padding-top:2px;">${label}</div>
+      <div style="flex:1;font-size:14px;color:#1E293B;font-weight:${destaque ? '700' : '500'};">${value}</div>
     </div>
   `
 }
 
 function secaoTitulo(label: string): string {
-  return `<div style="font-size:9px;font-weight:800;color:#1E40AF;text-transform:uppercase;letter-spacing:0.1em;margin:14px 0 6px;border-left:3px solid #1E40AF;padding-left:8px;">${label}</div>`
+  return `<div style="font-size:11px;font-weight:800;color:#1E40AF;text-transform:uppercase;letter-spacing:0.1em;margin:14px 0 6px;border-left:3px solid #1E40AF;padding-left:8px;">${label}</div>`
 }
 
 function avisoFaltante(msg: string): string {
   return `
     <div style="display:flex;align-items:center;gap:6px;padding:7px 10px;background:#FEF3C7;border:1px solid #FDE68A;border-radius:6px;margin:2px 0 4px;">
-      <span style="font-size:12px;">⚠</span>
-      <span style="font-size:11px;color:#92400E;font-weight:600;">${msg}</span>
+      <span style="font-size:14px;">⚠</span>
+      <span style="font-size:13px;color:#92400E;font-weight:600;">${msg}</span>
     </div>
   `
 }
@@ -257,24 +257,24 @@ function agendamentoHtml(ag: AgendamentoInfo | null): string {
     <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:12px 14px;margin-bottom:4px;">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
         <div>
-          <div style="font-size:9px;font-weight:700;color:#1D4ED8;text-transform:uppercase;letter-spacing:0.05em;">Data / Horário</div>
-          <div style="font-size:13px;font-weight:800;color:#1E293B;margin-top:2px;">${dataFmt}</div>
+          <div style="font-size:11px;font-weight:700;color:#1D4ED8;text-transform:uppercase;letter-spacing:0.05em;">Data / Horário</div>
+          <div style="font-size:15px;font-weight:800;color:#1E293B;margin-top:2px;">${dataFmt}</div>
         </div>
         ${ag.tecnico ? `
         <div>
-          <div style="font-size:9px;font-weight:700;color:#1D4ED8;text-transform:uppercase;letter-spacing:0.05em;">Técnico Responsável</div>
-          <div style="font-size:12px;font-weight:600;color:#1E293B;margin-top:2px;">${ag.tecnico}</div>
+          <div style="font-size:11px;font-weight:700;color:#1D4ED8;text-transform:uppercase;letter-spacing:0.05em;">Técnico Responsável</div>
+          <div style="font-size:14px;font-weight:600;color:#1E293B;margin-top:2px;">${ag.tecnico}</div>
         </div>` : ''}
       </div>
       ${ag.enderecoServico ? `
       <div style="margin-top:8px;padding-top:8px;border-top:1px solid #BFDBFE;">
-        <div style="font-size:9px;font-weight:700;color:#1D4ED8;text-transform:uppercase;letter-spacing:0.05em;">Local de Execução</div>
-        <div style="font-size:12px;color:#1E293B;margin-top:2px;">${ag.enderecoServico}</div>
+        <div style="font-size:11px;font-weight:700;color:#1D4ED8;text-transform:uppercase;letter-spacing:0.05em;">Local de Execução</div>
+        <div style="font-size:14px;color:#1E293B;margin-top:2px;">${ag.enderecoServico}</div>
       </div>` : ''}
       ${ag.observacoes ? `
       <div style="margin-top:8px;padding-top:8px;border-top:1px solid #BFDBFE;">
-        <div style="font-size:9px;font-weight:700;color:#1D4ED8;text-transform:uppercase;letter-spacing:0.05em;">Observações</div>
-        <div style="font-size:11px;color:#334155;margin-top:2px;">${ag.observacoes}</div>
+        <div style="font-size:11px;font-weight:700;color:#1D4ED8;text-transform:uppercase;letter-spacing:0.05em;">Observações</div>
+        <div style="font-size:13px;color:#334155;margin-top:2px;">${ag.observacoes}</div>
       </div>` : ''}
     </div>
   `
@@ -298,14 +298,14 @@ function htmlPagamento(
     <!-- Título + badge -->
     <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px;">
       <div>
-        <div style="font-size:20px;font-weight:900;color:#1E293B;letter-spacing:-0.5px;">SOLICITAÇÃO DE PAGAMENTO</div>
-        <div style="font-size:11px;color:#64748B;margin-top:3px;">${titulo.descricao}</div>
+        <div style="font-size:24px;font-weight:900;color:#1E293B;letter-spacing:-0.5px;">SOLICITAÇÃO DE PAGAMENTO</div>
+        <div style="font-size:13px;color:#64748B;margin-top:3px;">${titulo.descricao}</div>
       </div>
       <div style="text-align:right;">
-        <span style="display:inline-block;padding:4px 14px;border-radius:20px;background:${statusBg(statusParcela)};color:${statusColor(statusParcela)};font-size:11px;font-weight:700;text-transform:uppercase;">${statusLabel(statusParcela)}</span>
-        ${totalParcelas > 1 ? `<span style="display:inline-block;margin-left:6px;padding:4px 14px;border-radius:20px;background:#DBEAFE;color:#1E3A5F;font-size:11px;font-weight:700;">PARCELA ${parcela.numero}/${totalParcelas}</span>` : ''}
-        <div style="font-size:10px;color:#94A3B8;margin-top:4px;">N° ${numDoc}</div>
-        ${titulo.documento ? `<div style="font-size:10px;color:#94A3B8;">Doc: ${titulo.documento}</div>` : ''}
+        <span style="display:inline-block;padding:4px 14px;border-radius:20px;background:${statusBg(statusParcela)};color:${statusColor(statusParcela)};font-size:13px;font-weight:700;text-transform:uppercase;">${statusLabel(statusParcela)}</span>
+        ${totalParcelas > 1 ? `<span style="display:inline-block;margin-left:6px;padding:4px 14px;border-radius:20px;background:#DBEAFE;color:#1E3A5F;font-size:13px;font-weight:700;">PARCELA ${parcela.numero}/${totalParcelas}</span>` : ''}
+        <div style="font-size:11.5px;color:#94A3B8;margin-top:4px;">N° ${numDoc}</div>
+        ${titulo.documento ? `<div style="font-size:11.5px;color:#94A3B8;">Doc: ${titulo.documento}</div>` : ''}
       </div>
     </div>
 
@@ -341,10 +341,10 @@ function htmlPagamento(
     <!-- Assinaturas -->
     <div style="display:flex;gap:40px;margin-top:48px;">
       <div style="flex:1;border-top:1px solid #CBD5E1;padding-top:8px;text-align:center;">
-        <div style="font-size:10px;color:#64748B;text-transform:uppercase;letter-spacing:0.04em;">Solicitante / Responsável</div>
+        <div style="font-size:11.5px;color:#64748B;text-transform:uppercase;letter-spacing:0.04em;">Solicitante / Responsável</div>
       </div>
       <div style="flex:1;border-top:1px solid #CBD5E1;padding-top:8px;text-align:center;">
-        <div style="font-size:10px;color:#64748B;text-transform:uppercase;letter-spacing:0.04em;">Beneficiário / Recebedor</div>
+        <div style="font-size:11.5px;color:#64748B;text-transform:uppercase;letter-spacing:0.04em;">Beneficiário / Recebedor</div>
       </div>
     </div>
   `
@@ -384,12 +384,12 @@ function htmlRecebimento(
     const statusP = p.status === 'ABERTA' && normDate(p.vencimento) < hoje ? 'VENCIDA' : p.status
     return `
       <tr>
-        <td style="padding:6px 8px;border-bottom:1px solid #E2E8F0;font-size:11px;color:#475569;">${p.numero}ª</td>
-        <td style="padding:6px 8px;border-bottom:1px solid #E2E8F0;font-size:11px;font-weight:600;color:#1E293B;">${fmtBRL(p.valor)}</td>
-        <td style="padding:6px 8px;border-bottom:1px solid #E2E8F0;font-size:11px;color:#475569;">${fmtData(p.vencimento)}</td>
-        <td style="padding:6px 8px;border-bottom:1px solid #E2E8F0;font-size:11px;color:#475569;">${fmtData(p.dataPagamento)}</td>
+        <td style="padding:6px 8px;border-bottom:1px solid #E2E8F0;font-size:13px;color:#475569;">${p.numero}ª</td>
+        <td style="padding:6px 8px;border-bottom:1px solid #E2E8F0;font-size:13px;font-weight:600;color:#1E293B;">${fmtBRL(p.valor)}</td>
+        <td style="padding:6px 8px;border-bottom:1px solid #E2E8F0;font-size:13px;color:#475569;">${fmtData(p.vencimento)}</td>
+        <td style="padding:6px 8px;border-bottom:1px solid #E2E8F0;font-size:13px;color:#475569;">${fmtData(p.dataPagamento)}</td>
         <td style="padding:6px 8px;border-bottom:1px solid #E2E8F0;">
-          <span style="padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;background:${statusBg(statusP)};color:${statusColor(statusP)};">${statusLabel(statusP)}</span>
+          <span style="padding:2px 8px;border-radius:10px;font-size:11.5px;font-weight:700;background:${statusBg(statusP)};color:${statusColor(statusP)};">${statusLabel(statusP)}</span>
         </td>
       </tr>
     `
@@ -399,13 +399,13 @@ function htmlRecebimento(
     <!-- Título + badge -->
     <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px;">
       <div>
-        <div style="font-size:20px;font-weight:900;color:#1E293B;letter-spacing:-0.5px;">COBRANÇA / RECEBIMENTO</div>
-        <div style="font-size:11px;color:#64748B;margin-top:3px;">${titulo.descricao}</div>
+        <div style="font-size:24px;font-weight:900;color:#1E293B;letter-spacing:-0.5px;">COBRANÇA / RECEBIMENTO</div>
+        <div style="font-size:13px;color:#64748B;margin-top:3px;">${titulo.descricao}</div>
       </div>
       <div style="text-align:right;">
-        <span style="display:inline-block;padding:4px 14px;border-radius:20px;background:${badgeBg};color:${badgeColor};font-size:11px;font-weight:700;text-transform:uppercase;">${badgeLabel}</span>
-        <div style="font-size:10px;color:#94A3B8;margin-top:4px;">N° ${numComprovante('RECEBER', titulo.id, titulo.emissao)}</div>
-        <div style="font-size:10px;color:#94A3B8;">Contrato: ${contratoNum}</div>
+        <span style="display:inline-block;padding:4px 14px;border-radius:20px;background:${badgeBg};color:${badgeColor};font-size:13px;font-weight:700;text-transform:uppercase;">${badgeLabel}</span>
+        <div style="font-size:11.5px;color:#94A3B8;margin-top:4px;">N° ${numComprovante('RECEBER', titulo.id, titulo.emissao)}</div>
+        <div style="font-size:11.5px;color:#94A3B8;">Contrato: ${contratoNum}</div>
       </div>
     </div>
 
@@ -434,22 +434,22 @@ function htmlRecebimento(
 
     <!-- Tabela de parcelas -->
     <div style="margin-top:16px;">
-      <div style="font-size:9px;font-weight:800;color:#1E40AF;text-transform:uppercase;letter-spacing:0.1em;margin-bottom:8px;border-left:3px solid #1E40AF;padding-left:8px;">Cronograma de Parcelas</div>
+      <div style="font-size:11px;font-weight:800;color:#1E40AF;text-transform:uppercase;letter-spacing:0.1em;margin-bottom:8px;border-left:3px solid #1E40AF;padding-left:8px;">Cronograma de Parcelas</div>
       <table style="width:100%;border-collapse:collapse;font-family:inherit;">
         <thead>
           <tr style="background:#1E293B;">
-            <th style="padding:7px 8px;text-align:left;font-size:10px;color:#CBD5E1;text-transform:uppercase;letter-spacing:0.04em;">N°</th>
-            <th style="padding:7px 8px;text-align:left;font-size:10px;color:#CBD5E1;text-transform:uppercase;letter-spacing:0.04em;">Valor</th>
-            <th style="padding:7px 8px;text-align:left;font-size:10px;color:#CBD5E1;text-transform:uppercase;letter-spacing:0.04em;">Vencimento</th>
-            <th style="padding:7px 8px;text-align:left;font-size:10px;color:#CBD5E1;text-transform:uppercase;letter-spacing:0.04em;">Recebimento</th>
-            <th style="padding:7px 8px;text-align:left;font-size:10px;color:#CBD5E1;text-transform:uppercase;letter-spacing:0.04em;">Status</th>
+            <th style="padding:7px 8px;text-align:left;font-size:11.5px;color:#CBD5E1;text-transform:uppercase;letter-spacing:0.04em;">N°</th>
+            <th style="padding:7px 8px;text-align:left;font-size:11.5px;color:#CBD5E1;text-transform:uppercase;letter-spacing:0.04em;">Valor</th>
+            <th style="padding:7px 8px;text-align:left;font-size:11.5px;color:#CBD5E1;text-transform:uppercase;letter-spacing:0.04em;">Vencimento</th>
+            <th style="padding:7px 8px;text-align:left;font-size:11.5px;color:#CBD5E1;text-transform:uppercase;letter-spacing:0.04em;">Recebimento</th>
+            <th style="padding:7px 8px;text-align:left;font-size:11.5px;color:#CBD5E1;text-transform:uppercase;letter-spacing:0.04em;">Status</th>
           </tr>
         </thead>
         <tbody>${rowsParcelas}</tbody>
         <tfoot>
           <tr style="background:#F1F5F9;">
-            <td style="padding:7px 8px;font-size:11px;font-weight:700;color:#475569;">TOTAL</td>
-            <td style="padding:7px 8px;font-size:12px;font-weight:900;color:#1E293B;">${fmtBRL(valorTotal)}</td>
+            <td style="padding:7px 8px;font-size:13px;font-weight:700;color:#475569;">TOTAL</td>
+            <td style="padding:7px 8px;font-size:14px;font-weight:900;color:#1E293B;">${fmtBRL(valorTotal)}</td>
             <td colspan="3"></td>
           </tr>
         </tfoot>
@@ -459,19 +459,19 @@ function htmlRecebimento(
     <!-- Dados bancários da empresa para depósito -->
     ${(empresa.bancoNome || empresa.bancoPixChave) ? `
     <div style="margin-top:16px;padding:10px 14px;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;">
-      <div style="font-size:9px;font-weight:800;color:#065F46;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px;">Dados para Pagamento — ${empresa.nome}</div>
-      ${empresa.bancoPixChave ? `<div style="font-size:11px;color:#1E293B;font-weight:600;">PIX (${empresa.bancoPixTipo ?? ''}): <span style="color:#065F46;">${empresa.bancoPixChave}</span></div>` : ''}
-      ${empresa.bancoNome ? `<div style="font-size:10.5px;color:#475569;margin-top:3px;">Banco: ${empresa.bancoNome}${empresa.bancoAgencia ? ` — Ag: ${empresa.bancoAgencia}` : ''}${empresa.bancoConta ? ` — Conta: ${empresa.bancoConta}` : ''}${empresa.bancoTipo ? ` (${empresa.bancoTipo})` : ''}</div>` : ''}
+      <div style="font-size:11px;font-weight:800;color:#065F46;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px;">Dados para Pagamento — ${empresa.nome}</div>
+      ${empresa.bancoPixChave ? `<div style="font-size:13px;color:#1E293B;font-weight:600;">PIX (${empresa.bancoPixTipo ?? ''}): <span style="color:#065F46;">${empresa.bancoPixChave}</span></div>` : ''}
+      ${empresa.bancoNome ? `<div style="font-size:12px;color:#475569;margin-top:3px;">Banco: ${empresa.bancoNome}${empresa.bancoAgencia ? ` — Ag: ${empresa.bancoAgencia}` : ''}${empresa.bancoConta ? ` — Conta: ${empresa.bancoConta}` : ''}${empresa.bancoTipo ? ` (${empresa.bancoTipo})` : ''}</div>` : ''}
     </div>` : `
     <div style="margin-top:16px;">${avisoFaltante('Nenhum dado bancário cadastrado para a empresa. Configure em Configurações para que o cliente saiba onde efetuar o pagamento.')}</div>`}
 
     <!-- Assinaturas -->
     <div style="display:flex;gap:40px;margin-top:40px;">
       <div style="flex:1;border-top:1px solid #CBD5E1;padding-top:8px;text-align:center;">
-        <div style="font-size:10px;color:#64748B;text-transform:uppercase;letter-spacing:0.04em;">${empresa.nome}</div>
+        <div style="font-size:11.5px;color:#64748B;text-transform:uppercase;letter-spacing:0.04em;">${empresa.nome}</div>
       </div>
       <div style="flex:1;border-top:1px solid #CBD5E1;padding-top:8px;text-align:center;">
-        <div style="font-size:10px;color:#64748B;text-transform:uppercase;letter-spacing:0.04em;">Cliente / Responsável</div>
+        <div style="font-size:11.5px;color:#64748B;text-transform:uppercase;letter-spacing:0.04em;">Cliente / Responsável</div>
       </div>
     </div>
   `
@@ -509,7 +509,7 @@ export async function gerarComprovantePdf(params: {
     : htmlRecebimento(empresa, titulo, parcelas, agendamento)
 
   const rodape = empresa.rodapeTexto
-    ? `<div style="margin-top:6px;font-size:9px;color:#94A3B8;font-style:italic;">${empresa.rodapeTexto}</div>`
+    ? `<div style="margin-top:6px;font-size:11px;color:#94A3B8;font-style:italic;">${empresa.rodapeTexto}</div>`
     : ''
 
   const html = `
@@ -518,20 +518,27 @@ export async function gerarComprovantePdf(params: {
     <head>
       <meta charset="UTF-8">
       <title>AGF — ${empresa.nome}</title>
+      <link rel="preconnect" href="https://fonts.googleapis.com">
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
       <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
-          /* Calibri tem faces reais de regular e negrito — evita o "negrito" falso
-             nas letras I/l causado por síntese de peso na impressão (mesmo fix do
-             PDF de proposta do AGO). Este documento usa muitos pesos inline, então
-             a família precisa cobrir todos com faces nativas. */
-          font-family: Calibri, Candara, 'Segoe UI', Arial, sans-serif;
+          /* Inter (Google Fonts) tem faces reais de 400 a 900 — este documento usa
+             muitos pesos inline, e peso sintetizado na impressão deixa I/l com
+             "negrito" falso (mesmo cuidado do PDF de proposta do AGO). Sem rede,
+             cai na Calibri, que também tem regular e negrito nativos.
+             Tamanhos revistos em 17/12/2026 (~20% maiores) a pedido do usuário. */
+          font-family: 'Inter', Calibri, Candara, 'Segoe UI', Arial, sans-serif;
           background: #fff;
           color: #1E293B;
           padding: 28px 32px;
           max-width: 820px;
           margin: 0 auto;
-          font-size: 12px;
+          font-size: 13.5px;
+          line-height: 1.45;
+          -webkit-font-smoothing: antialiased;
+          font-variant-numeric: tabular-nums;
         }
         @media print {
           body { padding: 0; }
@@ -544,7 +551,7 @@ export async function gerarComprovantePdf(params: {
       ${headerHtml(empresa, logoDataUrl)}
       ${conteudo}
 
-      <div style="margin-top:28px;padding-top:12px;border-top:1px solid #E2E8F0;text-align:center;font-size:9px;color:#94A3B8;">
+      <div style="margin-top:28px;padding-top:12px;border-top:1px solid #E2E8F0;text-align:center;font-size:11px;color:#94A3B8;">
         AGF / ${empresa.nome} &nbsp;·&nbsp; Emitido em ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
       </div>
       ${rodape}

@@ -393,7 +393,9 @@ Sintoma: recibo de pagamento com o PIX antigo depois de o usuário trocar o PIX 
 - `financeiro/src/lib/pessoasAtivas.ts`: `pessoasSelecionaveis(pessoas, idAtual)` lista só ativas (+ a já escolhida, marcada "(inativo)" por `rotuloPessoa`). Aplicado em Lançamentos (novo, edição, vinculação), importação do extrato, Conciliação (a busca por nome achava a inativa primeiro) e Propostas.
 - Tela de **Pessoas** (sugestão do usuário): lista só os ativos; botão "Ver inativos (N)" troca para a lista dos inativos (com Ativar).
 - O recibo lê o PIX ao vivo do cadastro ligado ao lançamento (`titulo.byId` faz join em `fin_pessoa`) — não há cópia; o agendamento (localStorage) não guarda PIX.
-- **Pendente (autorização do usuário)**: publicar o AGF (`npx vercel --prod` em apps/financeiro) e mover os lançamentos para o cadastro ativo: `UPDATE fin_titulo SET pessoa_id=461 WHERE id IN (2311,2114) AND pessoa_id=474` — os dois foram bloqueados pelo auto mode em 17/12.
+- **Dados corrigidos em 17/12** (autorizado pelo usuário): 2311 e 2114 agora no #461; o #474 ficou sem lançamentos.
+- **Comprovante de pagamento/recebimento** (`gerarComprovantePdf.ts`, 17/12): fonte **Inter** (Google Fonts, pesos 400–900; Calibri de reserva), tamanhos ~20% maiores (corpo 13,5px, valores 14px, títulos 24px), rótulos em cinza mais escuro. Conferido renderizando no Edge.
+- **AGF ainda NÃO publicado**: a CLI da Vercel está **sem login neste PC** (`Missing authentication token`) — o usuário precisa rodar `npx vercel login`; depois `cmd /c "cd apps\financeiro && npx vercel --prod --yes"`.
 - Sugestão em aberto: normalizar CPF/CNPJ (só dígitos) na checagem de duplicidade do `fin_pessoa`.
 
 ## AGF — notas técnicas importantes
