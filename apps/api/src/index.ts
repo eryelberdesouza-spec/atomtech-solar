@@ -385,6 +385,53 @@ function mesAnoParaData(mesAno: string): string | null {
   return `${ano}-${String(idx + 1).padStart(2, '0')}-01`
 }
 
+// Leitura automática da fatura para o "Lançar Fatura" (2026-12-16): mesmo
+// serviço Python, rota /extrair-fatura. Aceita PDF (com senha = 5 dígitos do
+// CPF/CNPJ do cadastro) ou foto. Só devolve os campos — o usuário confere e salva.
+app.post('/fatura/extrair', upload.single('fatura'), async (req, res) => {
+  const payload = payloadBearer(req)
+  if (!payload?.empresaId) return res.status(401).json({ error: 'Não autenticado' })
+
+  const baseUrl = process.env.RELATORIO_ENERGIA_URL
+  const segredo = process.env.INTERNAL_SHARED_SECRET
+  if (!baseUrl || !segredo) return res.status(500).json({ error: 'Serviço de leitura de fatura não configurado' })
+
+  const arquivo = req.file
+  if (!arquivo) return res.status(400).json({ error: 'Envie o arquivo da fatura' })
+
+  try {
+    let cpfCnpj = ''
+    const clienteId = parseInt((req.body as any)?.clienteId)
+    if (clienteId) {
+      const mysql2 = await import('mysql2/promise')
+      const conn = await mysql2.createConnection(process.env.DATABASE_URL!)
+      const [rows]: any = await conn.execute(
+        `SELECT cpf_cnpj FROM cliente WHERE id = ? AND empresa_id = ? LIMIT 1`,
+        [clienteId, payload.empresaId],
+      )
+      await conn.end()
+      cpfCnpj = (rows as any[])[0]?.cpf_cnpj || ''
+    }
+
+    const form = new FormData()
+    form.append('cpf_cnpj', cpfCnpj)
+    form.append('fatura', new Blob([new Uint8Array(arquivo.buffer)], { type: arquivo.mimetype }), arquivo.originalname)
+
+    const resp = await fetch(`${baseUrl}/extrair-fatura`, {
+      method: 'POST',
+      headers: { 'X-Internal-Secret': segredo },
+      body: form,
+    })
+    let corpo: any = null
+    try { corpo = await resp.json() } catch { /* corpo não-JSON */ }
+    if (!resp.ok) return res.status(resp.status).json({ error: corpo?.detail ?? `HTTP ${resp.status}` })
+    res.json(corpo)
+  } catch (e: any) {
+    console.error('Erro ao ler fatura:', e)
+    res.status(500).json({ error: e?.message ?? 'Falha ao ler a fatura' })
+  }
+})
+
 app.post(
   '/relatorio-energia/gerar',
   upload.fields([{ name: 'fatura', maxCount: 1 }, { name: 'gdash', maxCount: 1 }]),

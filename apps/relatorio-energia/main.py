@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from ler_fatura import FaturaIlegivel, ler_fatura  # noqa: E402
+from extrair_dados_fatura import extrair_dados_fatura  # noqa: E402
 from extract_gdash import extrair_gdash  # noqa: E402
 from generate_narrative import gerar_narrativa  # noqa: E402
 from fill_template import fill, TEMPLATE_PATH  # noqa: E402
@@ -41,6 +42,26 @@ def checar_segredo(x_internal_secret: str | None) -> None:
 @app.get("/health")
 def health():
     return {"ok": True}
+
+
+@app.post("/extrair-fatura")
+async def extrair_fatura(
+    fatura: UploadFile = File(...),
+    cpf_cnpj: str = Form(default=""),
+    x_internal_secret: str | None = Header(default=None),
+):
+    """Lê a fatura (PDF, PDF com senha, PDF imagem ou foto) e devolve os campos
+    do "Lançar Fatura" do AGO para o usuário conferir. Não grava nada."""
+    checar_segredo(x_internal_secret)
+    dados = await fatura.read()
+    if not dados:
+        raise HTTPException(400, "Arquivo vazio")
+    try:
+        return extrair_dados_fatura(dados, fatura.content_type or "", fatura.filename or "", cpf_cnpj or None)
+    except FaturaIlegivel as e:
+        raise HTTPException(422, str(e))
+    except Exception as e:
+        raise HTTPException(500, f"Falha ao ler a fatura: {e}")
 
 
 @app.post("/gerar")

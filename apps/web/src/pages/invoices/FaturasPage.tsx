@@ -1,9 +1,9 @@
 // ═══════════════════════════════════════════════════════════════════
 // Faturas — Lista geral + Formulário de nova fatura
 // ═══════════════════════════════════════════════════════════════════
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { trpc } from '../../lib/trpc'
+import { trpc, API_BASE } from '../../lib/trpc'
 import { formatCurrency } from '../../lib/utils'
 import { Btn, Card, Input, Select, PageWrapper, SectionHeader, EmptyState, Spinner, C } from '../../components/ui'
 
@@ -178,6 +178,17 @@ export function FaturasPage() {
 
 // ─── NOVA FATURA ──────────────────────────────────────────────────────────────
 
+// 12 meses para trás a partir de "MM/AAAA" (o 1º é o próprio mês)
+function mesesAtras(ref: string) {
+  const [mm, aa] = ref.split('/').map(Number)
+  return Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(aa, mm - 1 - i, 1)
+    return `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
+  })
+}
+
+const numTxt = (v: any) => (typeof v === 'number' && isFinite(v) ? String(v) : '')
+
 function gerarHistoricoInicial() {
   const agora   = new Date()
   const mesAtual = agora.getMonth()
@@ -246,6 +257,70 @@ export function NovaFaturaPage() {
   })
 
   const [historico, setHistorico] = useState(gerarHistoricoInicial)
+
+  // ── Leitura automática (PDF ou foto da conta) ──────────────────
+  const arquivoRef = useRef<HTMLInputElement>(null)
+  const [lendo, setLendo] = useState(false)
+  const [leitura, setLeitura] = useState<{ arquivo: string; avisos: string[]; erro?: string } | null>(null)
+
+  const aplicarLeitura = (d: any) => {
+    setForm(f => ({
+      ...f,
+      distribuidora:       d.distribuidora      || f.distribuidora,
+      referencia:          d.referencia         || f.referencia,
+      codigoUC:            d.codigo_uc          || f.codigoUC,
+      codigoInstalacao:    d.codigo_instalacao  || f.codigoInstalacao,
+      tipoFornecimento:    d.tipo_fornecimento  || f.tipoFornecimento,
+      classificacao:       d.classificacao      || f.classificacao,
+      grupoTarifario:      d.grupo_tarifario === 'A' || d.grupo_tarifario === 'B' ? d.grupo_tarifario : f.grupoTarifario,
+      consumoKwh:          numTxt(d.consumo_kwh)     || f.consumoKwh,
+      valorTotal:          numTxt(d.valor_total)     || f.valorTotal,
+      cip:                 numTxt(d.cip)             || f.cip,
+      icmsAliquota:        numTxt(d.icms_aliquota)   || f.icmsAliquota,
+      icmsValor:           numTxt(d.icms_valor)      || f.icmsValor,
+      pisAliquota:         numTxt(d.pis_aliquota)    || f.pisAliquota,
+      pisValor:            numTxt(d.pis_valor)       || f.pisValor,
+      cofinsAliquota:      numTxt(d.cofins_aliquota) || f.cofinsAliquota,
+      cofinsValor:         numTxt(d.cofins_valor)    || f.cofinsValor,
+      dataLeituraAnterior: d.data_leitura_anterior || f.dataLeituraAnterior,
+      dataLeituraAtual:    d.data_leitura_atual    || f.dataLeituraAtual,
+      diasFaturados:       numTxt(d.dias_faturados)  || f.diasFaturados,
+    }))
+    const hist: any[] = Array.isArray(d.historico) ? d.historico : []
+    const base = d.referencia || hist[0]?.referencia
+    if (base && hist.length) {
+      const porMes = new Map(hist.map(h => [h.referencia, h]))
+      setHistorico(mesesAtras(base).map((ref, i) => {
+        const h = porMes.get(ref)
+        return { referencia: ref, consumoKwh: h ? String(h.consumo_kwh) : '', dias: h?.dias ? String(h.dias) : '30', ordem: i + 1 }
+      }))
+    }
+  }
+
+  const lerArquivo = async (arquivo: File) => {
+    setLendo(true)
+    setLeitura(null)
+    try {
+      const fd = new FormData()
+      fd.append('fatura', arquivo)
+      if (clienteId) fd.append('clienteId', clienteId)
+      const resp = await fetch(`${API_BASE}/fatura/extrair`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${localStorage.getItem('atomtech_token') || ''}` },
+        body: fd,
+      })
+      let corpo: any = null
+      try { corpo = await resp.json() } catch { /* corpo não-JSON */ }
+      if (!resp.ok) throw new Error(corpo?.error ?? `HTTP ${resp.status}`)
+      aplicarLeitura(corpo.dados)
+      setLeitura({ arquivo: arquivo.name, avisos: corpo.avisos ?? [] })
+    } catch (e: any) {
+      setLeitura({ arquivo: arquivo.name, avisos: [], erro: e?.message ?? 'Falha ao ler a conta' })
+    } finally {
+      setLendo(false)
+      if (arquivoRef.current) arquivoRef.current.value = ''
+    }
+  }
   const set     = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
   const setHist = (i: number, k: string, v: string) => setHistorico(h => h.map((item, idx) => idx === i ? { ...item, [k]: v } : item))
 
@@ -311,7 +386,7 @@ export function NovaFaturaPage() {
         }}>←</button>
         <div>
           <h2 style={{ color: C.text, fontSize: 16, fontWeight: 700, margin: 0 }}>Lançar Fatura de Energia</h2>
-          <p style={{ color: C.textDim, fontSize: 12, margin: '2px 0 0' }}>Preencha os dados da fatura conforme o documento físico</p>
+          <p style={{ color: C.textDim, fontSize: 12, margin: '2px 0 0' }}>Anexe o PDF ou a foto da conta para preencher sozinho, ou digite os dados</p>
         </div>
       </div>
 
@@ -324,6 +399,41 @@ export function NovaFaturaPage() {
               <div style={{ color: C.text, fontSize: 14, fontWeight: 600 }}>{(clienteSel as any)?.nome ?? 'Carregando...'}</div>
             ) : (
               <Select label="Cliente *" options={clienteOptions} value={clienteId} onChange={e => setClienteId(e.target.value)} />
+            )}
+          </FormSection>
+
+          {/* Leitura automática */}
+          <FormSection icon="📎" title="Ler a conta automaticamente">
+            <p style={{ color: C.textDim, fontSize: 12, margin: '0 0 12px' }}>
+              PDF da distribuidora (inclusive com senha — usa os 5 primeiros dígitos do CPF/CNPJ do cadastro) ou foto da conta.
+              Os campos abaixo são preenchidos para você conferir antes de salvar.
+            </p>
+            <input
+              ref={arquivoRef}
+              type="file"
+              accept="application/pdf,image/jpeg,image/png,image/webp"
+              style={{ display: 'none' }}
+              onChange={e => { const a = e.target.files?.[0]; if (a) lerArquivo(a) }}
+            />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <Btn onClick={() => arquivoRef.current?.click()} disabled={lendo}>
+                {lendo ? 'Lendo a conta...' : '📎 Anexar PDF ou foto da conta'}
+              </Btn>
+              {lendo && <Spinner />}
+              {lendo && <span style={{ color: C.textDim, fontSize: 12 }}>pode levar até 1 minuto</span>}
+            </div>
+            {leitura && (
+              <div style={{
+                marginTop: 12, padding: '10px 12px', borderRadius: 8, fontSize: 12,
+                background: leitura.erro ? '#ef444415' : `${C.accent}10`,
+                border: `1px solid ${leitura.erro ? '#ef444450' : C.accent + '40'}`,
+                color: C.text,
+              }}>
+                {leitura.erro
+                  ? <><strong>Não foi possível ler {leitura.arquivo}.</strong> {leitura.erro}</>
+                  : <><strong>✓ Dados lidos de {leitura.arquivo}.</strong> Confira os campos abaixo antes de salvar.</>}
+                {leitura.avisos.map((a, i) => <div key={i} style={{ marginTop: 6, color: C.textMuted }}>⚠ {a}</div>)}
+              </div>
             )}
           </FormSection>
 
