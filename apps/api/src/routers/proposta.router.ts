@@ -545,6 +545,8 @@ export const propostaRouter = router({
         tipoTelhado: z.enum(['carport', 'ceramico', 'fibrocimento', 'laje', 'shingle', 'metalico', 'zipado', 'solo']).default('ceramico'),
         desvioAzimutal: z.number().default(0),
         inclinacaoGraus: z.number().default(20),
+        /** Consumo simultâneo (%) desta proposta; omitido = padrão da empresa. */
+        pctSimultaneidade: z.number().min(0).max(100).optional(),
         custoKitFotovoltaico: z.number().positive('Informe o custo do kit'),
         margemOverride: z.number().optional(),
         comissao: z.number().default(0),
@@ -691,7 +693,7 @@ export const propostaRouter = router({
           custoTrocaInversorTrad: Number(prem.custoTrocaInversorTrad),
         },
         topologia: input.topologia,
-        ...parametrosGD(prem),
+        ...parametrosGD(prem, { pctSimultaneidade: input.pctSimultaneidade }),
       })
 
       const numero = await gerarNumeroProposta(ctx.db, empresaId)
@@ -727,6 +729,7 @@ export const propostaRouter = router({
         inclinacaoGraus: input.inclinacaoGraus,
         topologia: input.topologia,
         tipoSistema: input.tipoSistema,
+        ...(input.pctSimultaneidade !== undefined ? { pctSimultaneidade: String(input.pctSimultaneidade) } : {}),
         potenciaRecomendadaKwp: String(sizingResult.potenciaRecomendadaKwp),
         potenciaFinalKwp: String(sizingResult.potenciaFinalKwp),
         quantidadeModulos,

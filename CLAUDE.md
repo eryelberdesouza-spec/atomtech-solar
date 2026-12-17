@@ -95,7 +95,7 @@ As `condicao_comercial` de uma proposta são as **opções ofertadas** ao client
 
 Até esta data o payback **não descontava Fio B nenhum**: o motor (`financial.engine.ts`) previa o desconto, mas nenhuma chamada passava `tusdFioB` — entrava zero, e a economia era geração × tarifa cheia. Agora toda chamada de `calcularFinanceiro` recebe `...parametrosGD(premissas, dimensionamento)` (`lib/regrasGD.ts`) — **ao criar uma chamada nova, não esquecer**.
 
-- **Consumo simultâneo** (`dimensionamento.pct_simultaneidade`, editável em Parâmetros Técnicos; nulo = `premissas_config.fator_simultaneidade`, 20%): vale a tarifa cheia. O resto (injetado/compensado) paga:
+- **Consumo simultâneo** (`dimensionamento.pct_simultaneidade`, editável em Parâmetros Técnicos e, desde 17/12, também na **Nova Proposta** — o usuário procurou lá ao criar a proposta do cliente Arthur e não achou; o campo nunca tinha existido na criação; nulo = `premissas_config.fator_simultaneidade`, 20%): vale a tarifa cheia. O resto (injetado/compensado) paga:
   - **Fio B** (Lei 14.300, GD II): 75% em 2027, 90% em 2028, **100% de 2029 em diante** (decisão do usuário, conservador) — `CRONOGRAMA_FIO_B` em `shared.ts`;
   - **ECR — Encargo Complementar de Recursos** (Lei 15.269/2025, REN ANEEL 1.176/2026; **não** é estação de recarga), a partir de jan/2027: `fator × (tarifa SCEE − %FioB × FioB)`. Fator **52,4%** = estimativa preliminar da ANEEL (NT 192/2026), **atualizar em Configurações › Regras da GD quando sair o definitivo**.
   - Em 2027 isso tira ~38% do valor de cada kWh injetado.

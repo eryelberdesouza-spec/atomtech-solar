@@ -170,7 +170,7 @@ const FORM_INICIAL = {
   clienteId: '', dataEmissao: hoje, dataValidade: validade, responsavelId: null as number | null,
   modoCalculo: 'kwh', potenciaKwpManual: 0, consumoMensalKwh: 0,
   sobredimensionamento: 50, topologia: 'microinversor', tipoSistema: 'on_grid', tipoTelhado: 'ceramico',
-  desvioAzimutal: 0, inclinacaoGraus: 20,
+  desvioAzimutal: 0, inclinacaoGraus: 20, pctSimultaneidade: '',
   fabricanteModulo: '', modeloModulo: '', potenciaModuloWp: 620, quantidadeModulosManual: 0,
   fabricanteInversor: '', modeloInversor: '', potenciaInversorKw: 0,
   overloadInversor: 0, entradasPorMicro: 1, quantidadeInversoresManual: 0,
@@ -230,6 +230,7 @@ export function NovaPropostaPage() {
       potenciaFinalKwpManual: form.modoCalculo === 'kwp' ? form.potenciaKwpManual : undefined,
       topologia: form.topologia, tipoTelhado: form.tipoTelhado,
       desvioAzimutal: form.desvioAzimutal, inclinacaoGraus: form.inclinacaoGraus,
+      pctSimultaneidade: form.pctSimultaneidade === '' ? undefined : Math.min(100, Math.max(0, Number(form.pctSimultaneidade))),
       sobredimensionamento: form.sobredimensionamento,
       custoKitFotovoltaico: form.custoKitFotovoltaico, comissao: form.comissao,
       dataEmissao: form.dataEmissao, dataValidade: form.dataValidade,
@@ -361,6 +362,10 @@ export function NovaPropostaPage() {
               <Select label="Tipo de Telhado" options={TELHADO_OPTIONS}   value={form.tipoTelhado} onChange={(e: any) => set('tipoTelhado', e.target.value)} />
               <Input label="Desvio Azimutal (°)" type="number" value={form.desvioAzimutal}  onChange={(e: any) => set('desvioAzimutal',  Number(e.target.value))} suffix="°" />
               <Input label="Inclinação (°)"       type="number" value={form.inclinacaoGraus} onChange={(e: any) => set('inclinacaoGraus', Number(e.target.value))} suffix="°" />
+              <div>
+                <Input label="Consumo simultâneo (%)" type="number" value={form.pctSimultaneidade} onChange={(e: any) => set('pctSimultaneidade', e.target.value)} placeholder="Padrão da empresa" suffix="%" />
+                <p style={{ color: C.textDim, fontSize: 10.5, margin: '4px 0 0', lineHeight: 1.4 }}>Parte da geração usada na hora em que é produzida (não paga Fio B nem ECR). Casa vazia de dia: 15–25%; comércio diurno: 40–60%. Vazio = padrão da empresa.</p>
+              </div>
             </div>
 
             <div>
