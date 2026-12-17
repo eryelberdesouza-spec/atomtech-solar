@@ -4,6 +4,7 @@
 // ═══════════════════════════════════════════════════════════════════
 
 import { useState, useRef, useCallback, useEffect } from 'react'
+import { pessoasSelecionaveis } from '../lib/pessoasAtivas'
 import { trpc } from '../lib/trpc'
 import { PageWrapper, C, Btn, KpiCard, Modal, Spinner, Alert } from '../components/ui'
 import { fmtBRLFull } from '../lib/masks'
@@ -219,7 +220,7 @@ function ModalImportar({ tx, onClose, onSuccess, contas, planos, centros, pessoa
   // Pessoa selecionada para exibição (existente ou nova pendente)
   const pessoaExibida = pessoaNome || pessoaNova?.nome || ''
 
-  const pessoasFiltradas = pessoas.filter((p: any) => {
+  const pessoasFiltradas = pessoasSelecionaveis(pessoas).filter((p: any) => {
     if (!buscaPessoa.trim()) return false
     return p.nome.toLowerCase().includes(buscaPessoa.toLowerCase())
   })

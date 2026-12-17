@@ -11,6 +11,7 @@
 // novo (o formulário já vem preenchido pelo histórico da contraparte).
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { pessoasSelecionaveis } from '../lib/pessoasAtivas'
 import { trpc } from '../lib/trpc'
 import { PageWrapper, C, Btn, Modal, Spinner, Alert } from '../components/ui'
 import { fmtBRLFull } from '../lib/masks'
@@ -210,7 +211,9 @@ function ModalNovo({ linha, onClose, onFeito }: { linha: Linha; onClose: () => v
     if (!nomePessoa && sug?.pessoaId) { const p = (pessoas as any[]).find(x => x.id === sug.pessoaId); if (p) setNomePessoa(p.nome) }
   }, [pessoas]) // eslint-disable-line react-hooks/exhaustive-deps
   const normNome = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toUpperCase()
-  const pessoa = nomePessoa.trim() ? (pessoas as any[]).find(p => normNome(p.nome) === normNome(nomePessoa)) : null
+  // Só cadastros ativos: um inativo com o mesmo nome era achado primeiro (ver lib/pessoasAtivas.ts)
+  const pessoasAtivas = pessoasSelecionaveis(pessoas as any[])
+  const pessoa = nomePessoa.trim() ? pessoasAtivas.find(p => normNome(p.nome) === normNome(nomePessoa)) : null
   const criar = trpc.fin.conciliacao.criarLancamento.useMutation({ onSuccess: () => { onFeito(); onClose() }, onError: (e: any) => setErro(e.message) })
   const tipoPlano = linha.valor > 0 ? ['RECEITA', 'FINANCEIRO', 'TRANSFERENCIA'] : ['DESPESA', 'FINANCEIRO', 'TRANSFERENCIA']
   const mesmoPlanoDoHistorico = !!sug?.planoContasId && planoId === String(sug.planoContasId)
@@ -235,7 +238,7 @@ function ModalNovo({ linha, onClose, onFeito }: { linha: Linha; onClose: () => v
         </label>
         <label style={{ fontSize: 11, color: C.textMuted }}>{linha.valor > 0 ? 'Cliente' : 'Fornecedor'} (opcional — digite para buscar)
           <input list="concil-pessoas" value={nomePessoa} onChange={e => setNomePessoa(e.target.value)} placeholder="Comece a digitar o nome" style={inputSt} />
-          <datalist id="concil-pessoas">{(pessoas as any[]).map(p => <option key={p.id} value={p.nome} />)}</datalist>
+          <datalist id="concil-pessoas">{pessoasAtivas.map(p => <option key={p.id} value={p.nome} />)}</datalist>
           {nomePessoa.trim() && !pessoa && <span style={{ color: C.warning }}>Nome não encontrado no cadastro — o lançamento fica sem {linha.valor > 0 ? 'cliente' : 'fornecedor'}.</span>}
         </label>
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, color: C.text, cursor: 'pointer' }}>

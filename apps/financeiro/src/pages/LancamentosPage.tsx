@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════
 
 import { useState, useMemo, useRef, useEffect } from 'react'
+import { pessoasSelecionaveis, rotuloPessoa } from '../lib/pessoasAtivas'
 import { trpc } from '../lib/trpc'
 import {
   PageWrapper, C, Btn, KpiCard, Table, Modal, Tabs,
@@ -285,7 +286,7 @@ export function ModalEditarLancamento({
 
   // No contexto de edição/vinculação mostramos TODAS as pessoas (sem filtrar por papel)
   // O filtro por isFornecedor/isCliente fica apenas na criação de novos lançamentos
-  const pessoasFiltradas = pessoas
+  const pessoasFiltradas = pessoasSelecionaveis(pessoas, form.pessoaId)
   const planosFiltrados  = planosContas.filter((p: any) => p.tipo === (tipo === 'PAGAR' ? 'DESPESA' : 'RECEITA') || p.tipo === 'FINANCEIRO' || p.tipo === 'TRANSFERENCIA')
   const label = tipo === 'PAGAR' ? 'Pagar' : 'Receber'
 
@@ -336,7 +337,7 @@ export function ModalEditarLancamento({
                 value={form.pessoaId}
                 onChange={e => { setForm({ ...form, pessoaId: e.target.value }); setMostraCadastro(false) }}
                 placeholder="— Nenhum —"
-                options={pessoasFiltradas.map((p: any) => ({ value: String(p.id), label: p.nome }))}
+                options={pessoasFiltradas.map((p: any) => ({ value: String(p.id), label: rotuloPessoa(p) }))}
               />
               {mostraCadastro && (
                 <CadastroRapidoInline
@@ -1664,7 +1665,7 @@ function ModalRateioLancamento({
           value={form.pessoaId}
           onChange={e => setForm({ ...form, pessoaId: e.target.value })}
           placeholder="— Selecione (opcional) —"
-          options={pessoas.filter((p: any) => p.isFornecedor).map((p: any) => ({ value: String(p.id), label: p.nome }))}
+          options={pessoasSelecionaveis(pessoas, form.pessoaId).filter((p: any) => p.isFornecedor).map((p: any) => ({ value: String(p.id), label: rotuloPessoa(p) }))}
         />
         <InputMoeda label="Valor Total da Nota" value={valorTotal} onChange={setValorTotal} hint="Usado para validar a soma dos itens" />
       </FormRow>
@@ -1795,7 +1796,7 @@ function ModalNovoLancamento({
   const f = (k: keyof typeof form, v: string) => setForm(prev => ({ ...prev, [k]: v }))
   const label = tipo === 'PAGAR' ? 'Pagar' : 'Receber'
 
-  const pessoasFiltradas = pessoas.filter((p: any) =>
+  const pessoasFiltradas = pessoasSelecionaveis(pessoas, form.pessoaId).filter((p: any) =>
     tipo === 'PAGAR' ? p.isFornecedor : p.isCliente
   )
   const planosFiltrados = planosContas.filter((p: any) =>
@@ -1890,7 +1891,7 @@ function ModalNovoLancamento({
           value={form.pessoaId}
           onChange={e => f('pessoaId', e.target.value)}
           placeholder="— Selecione (opcional) —"
-          options={pessoasFiltradas.map((p: any) => ({ value: String(p.id), label: p.nome }))}
+          options={pessoasFiltradas.map((p: any) => ({ value: String(p.id), label: rotuloPessoa(p) }))}
         />
         <Select
           label="Plano de Contas"

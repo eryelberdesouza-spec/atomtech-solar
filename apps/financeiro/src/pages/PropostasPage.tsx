@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════
 
 import { useState, useEffect } from 'react'
+import { pessoasSelecionaveis } from '../lib/pessoasAtivas'
 import { trpc } from '../lib/trpc'
 import { PageWrapper, C, Spinner, Alert, Btn } from '../components/ui'
 import { fmtBRLFull } from '../lib/masks'
@@ -93,7 +94,7 @@ function ModalImportar({
 
   const planosReceita = (planos ?? []).filter((p: any) => p.tipo === 'RECEITA')
   const planosCusto   = (planos ?? []).filter((p: any) => p.tipo === 'CUSTO' || p.tipo === 'DESPESA')
-  const fornecedores  = (pessoas ?? []).filter((p: any) => p.isFornecedor)
+  const fornecedores  = pessoasSelecionaveis(pessoas).filter((p: any) => p.isFornecedor)
   const condSelecionada = condicoesData.find((c: any) => c.id === condicaoId)
 
   function handleImportar() {
