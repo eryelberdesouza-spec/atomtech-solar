@@ -395,7 +395,7 @@ Sintoma: recibo de pagamento com o PIX antigo depois de o usuário trocar o PIX 
 - O recibo lê o PIX ao vivo do cadastro ligado ao lançamento (`titulo.byId` faz join em `fin_pessoa`) — não há cópia; o agendamento (localStorage) não guarda PIX.
 - **Dados corrigidos em 17/12** (autorizado pelo usuário): 2311 e 2114 agora no #461; o #474 ficou sem lançamentos.
 - **Comprovante de pagamento/recebimento** (`gerarComprovantePdf.ts`, 17/12): fonte **Inter** (Google Fonts, pesos 400–900; Calibri de reserva), tamanhos ~20% maiores (corpo 13,5px, valores 14px, títulos 24px), rótulos em cinza mais escuro. Conferido renderizando no Edge.
-- **AGF ainda NÃO publicado**: a CLI da Vercel está **sem login neste PC** (`Missing authentication token`) — o usuário precisa rodar `npx vercel login`; depois `cmd /c "cd apps\financeiro && npx vercel --prod --yes"`.
+- **AGF publicado em 2026-12-17** (financeiro-two-mu.vercel.app): seletores sem inativos, toggle "Ver inativos" e fontes do comprovante. A CLI da Vercel agora está logada neste PC (conta eryelberdesouza-spec).
 - Sugestão em aberto: normalizar CPF/CNPJ (só dígitos) na checagem de duplicidade do `fin_pessoa`.
 
 ## AGF — notas técnicas importantes
