@@ -60,6 +60,7 @@ export function PessoasPage() {
   const navigate = useNavigate()
   const [aba, setAba] = useState('todos')
   const [busca, setBusca] = useState('')
+  const [verInativos, setVerInativos] = useState(false)
   const [modal, setModal] = useState(false)
   const [form, setForm] = useState<PessoaForm>(EMPTY)
   const [editId, setEditId] = useState<number | null>(null)
@@ -105,14 +106,19 @@ export function PessoasPage() {
     else create.mutate(payload)
   }
 
-  const filtradas = pessoas.filter((p: any) => {
+  // Ativos e inativos em listas separadas (17/12/2026): um cadastro inativo com
+  // o mesmo nome de um ativo confundia — ver lib/pessoasAtivas.ts.
+  const inativos = pessoas.filter((p: any) => !p.ativo)
+  const base = verInativos ? inativos : pessoas.filter((p: any) => p.ativo)
+
+  const filtradas = base.filter((p: any) => {
     if (aba === 'clientes' && !p.isCliente) return false
     if (aba === 'fornecedores' && !p.isFornecedor) return false
     return true
   })
 
-  const clientes = pessoas.filter((p: any) => p.isCliente).length
-  const fornecedores = pessoas.filter((p: any) => p.isFornecedor).length
+  const clientes = base.filter((p: any) => p.isCliente).length
+  const fornecedores = base.filter((p: any) => p.isFornecedor).length
 
   const rows = filtradas.map((p: any) => ({
     nome: (
@@ -161,11 +167,20 @@ export function PessoasPage() {
           placeholder="Buscar por nome, CPF/CNPJ, e-mail..."
           style={{ flex: 1, maxWidth: 400 }}
         />
+        <Btn size="sm" variant="ghost" onClick={() => setVerInativos(v => !v)}>
+          {verInativos ? '← Voltar aos ativos' : `Ver inativos (${inativos.length})`}
+        </Btn>
       </div>
+
+      {verInativos && (
+        <p style={{ color: C.textMuted, fontSize: 12, margin: '0 0 10px' }}>
+          Cadastros inativos não aparecem para escolha nos lançamentos. Use <strong>Ativar</strong> para voltar a usá-los.
+        </p>
+      )}
 
       <Tabs
         tabs={[
-          { id: 'todos',        label: 'Todos',        count: pessoas.length },
+          { id: 'todos',        label: 'Todos',        count: base.length },
           { id: 'clientes',     label: 'Clientes',     count: clientes },
           { id: 'fornecedores', label: 'Fornecedores', count: fornecedores },
         ]}
@@ -179,9 +194,9 @@ export function PessoasPage() {
         ) : filtradas.length === 0 ? (
           <EmptyState
             icon={aba === 'clientes' ? '👤' : aba === 'fornecedores' ? '🏪' : '👥'}
-            title={busca ? 'Nenhum resultado encontrado' : 'Nenhuma pessoa cadastrada'}
+            title={busca ? 'Nenhum resultado encontrado' : verInativos ? 'Nenhum cadastro inativo' : 'Nenhuma pessoa cadastrada'}
             description={busca ? 'Tente outro termo de busca' : 'Cadastre clientes e fornecedores para vincular aos lançamentos'}
-            action={!busca ? <Btn onClick={openNew}>+ Cadastrar Pessoa</Btn> : undefined}
+            action={!busca && !verInativos ? <Btn onClick={openNew}>+ Cadastrar Pessoa</Btn> : undefined}
           />
         ) : (
           <Table
