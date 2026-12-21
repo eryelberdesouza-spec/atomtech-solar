@@ -399,6 +399,15 @@ Sintoma: recibo de pagamento com o PIX antigo depois de o usuário trocar o PIX 
 - Sugestão em aberto: normalizar CPF/CNPJ (só dígitos) na checagem de duplicidade do `fin_pessoa`.
 - **Regressão desta mudança (achada 21/12)**: o ✏ Editar de **qualquer** lançamento deixava a tela preta (`Cannot read properties of null (reading 'pessoaId')`). No modal de edição o `form` começa `null` e é preenchido no `useEffect`; a linha nova `pessoasSelecionaveis(pessoas, form.pessoaId)` rodava antes disso. Corrigido com `form?.pessoaId`. Lição: no modal de edição, tudo o que lê `form` fora do JSX precisa tolerar `null`.
 
+## AGF — anexos de lançamento (2026-12-21)
+
+Pedido do usuário: anexar comprovante, boleto, nota fiscal etc. aos lançamentos de pagar/receber ("o histórico fica mais completo"). Motivado pela varredura do PAG-2026-11-1974, que tinha baixa sem nenhuma prova.
+- Tabela `fin_anexo` (MEDIUMBLOB, mesmo padrão de `os_anexo`, fora do Drizzle): `titulo_id`, `parcela_id` opcional, `categoria` (comprovante, boleto, nota_fiscal, recibo, contrato, outro), quem enviou. Migração `GET /run-migration-fin-anexo`.
+- Rotas cruas em `apps/api/src/index.ts`: `POST /fin/titulo/:id/anexo` (multipart `arquivo` + `categoria` + `parcelaId`; JPG/PNG/WEBP/GIF/PDF/XML até 15 MB; imagem recomprimida para ≤ 2000 px JPEG) e `GET /fin-anexo/:id?token=…[&download=1]`. Listar/remover: `fin.anexo.list` / `fin.anexo.remover` (tRPC). Envio e remoção gravam em `fin_auditoria` (entidade `fin_anexo`).
+- `titulo.list` devolve `qtdAnexos` numa consulta à parte, **tolerante à tabela não existir** — a API pode subir antes da migração.
+- Tela (`components/AnexosLancamento.tsx`): seção 📎 Anexos no ✏ Editar (envia na hora, sem Salvar; escolhe a parcela quando há mais de uma); "Comprovante (opcional)" na janela de Registrar pagamento (enviado depois que a baixa grava, ligado à parcela); anexos no Novo lançamento (padrão boleto em Pagar, nota fiscal em Receber); selo "📎 N" na lista.
+- Atenção ao espaço: o volume do MySQL é fixo (ver comentário do upload da OS). PDF de comprovante é pequeno; foto é recomprimida.
+
 ## AGF — notas técnicas importantes
 
 - **Confirmar direto do comprovante (28/11/2026, `54431e8`)**: a janela do comprovante (`gerarComprovantePdf`, parâmetro `acaoBaixa`) e o modal que a gera têm "✓ Confirmar pagamento/recebimento" quando a parcela está em aberto. A janela manda `postMessage({tipo:'agf-baixar', parcelaId})` ao `opener` e se fecha; `TabLancamentos` escuta e abre o `ModalBaixa` da linha (conta/data/forma continuam sendo pedidas). O navegador do Claude bloqueia popups — para testar, devolver um iframe no `window.open` e bloquear o `fetch` do logo, que fica pendurado no painel.

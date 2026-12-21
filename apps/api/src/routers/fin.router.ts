@@ -1063,8 +1063,24 @@ const tituloRouter = router({
       // o badge nunca exibia "Vencida". Normalizar pra string resolve os três
       // de uma vez — e o cliente passa a receber 'YYYY-MM-DD' em vez de
       // '...T00:00:00.000Z', que em UTC-3 era lido como o dia anterior.
+      // Quantos anexos cada título tem (📎 na lista). Consulta à parte e tolerante:
+      // se a tabela fin_anexo ainda não existir (migração não rodada), a lista
+      // continua funcionando, só sem o contador.
+      const qtdAnexos = new Map<number, number>()
+      const tituloIds = [...new Set(rows.map((r: any) => r.tituloId))]
+      if (tituloIds.length) {
+        try {
+          const [cnt]: any = await getRawPoolFin().query(
+            `SELECT titulo_id AS tituloId, COUNT(*) AS n FROM fin_anexo
+              WHERE empresa_id = ? AND titulo_id IN (?) GROUP BY titulo_id`,
+            [empId, tituloIds],
+          )
+          for (const c of cnt) qtdAnexos.set(Number(c.tituloId), Number(c.n))
+        } catch { /* sem tabela ainda */ }
+      }
+
       return rows
-        .map((r: any) => ({ ...r, vencimento: fmtDateISO(r.vencimento) }))
+        .map((r: any) => ({ ...r, vencimento: fmtDateISO(r.vencimento), qtdAnexos: qtdAnexos.get(r.tituloId) ?? 0 }))
         .filter((r: any) => {
           if (!input.status) return true
           const isVencida = r.status === 'ABERTA' && r.vencimento < hoje
@@ -3472,6 +3488,43 @@ const auditoriaRouter = router({
     }),
 })
 
+// ─── ANEXOS DE LANÇAMENTO ─────────────────────────────────────────────────────
+// Upload e download são rotas cruas em index.ts (/fin/titulo/:id/anexo e
+// /fin-anexo/:id) por causa do binário; aqui só listar e remover.
+const anexoRouter = router({
+  list: protectedProcedure
+    .input(z.object({ tituloId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const pool = getRawPoolFin()
+      const [rows]: any = await pool.query(
+        `SELECT a.id, a.parcela_id AS parcelaId, p.numero AS parcelaNumero, a.categoria, a.nome,
+                a.tipo_mime AS tipoMime, a.tamanho, a.usuario_nome AS usuarioNome, a.created_at AS createdAt
+           FROM fin_anexo a
+           LEFT JOIN fin_parcela p ON p.id = a.parcela_id
+          WHERE a.titulo_id = ? AND a.empresa_id = ?
+          ORDER BY a.created_at ASC, a.id ASC`,
+        [input.tituloId, ctx.usuario.empresaId],
+      )
+      return rows as any[]
+    }),
+
+  remover: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const pool = getRawPoolFin()
+      const [rows]: any = await pool.query(
+        `SELECT id, titulo_id AS tituloId, parcela_id AS parcelaId, categoria, nome, tamanho
+           FROM fin_anexo WHERE id = ? AND empresa_id = ? LIMIT 1`,
+        [input.id, ctx.usuario.empresaId],
+      )
+      const anexo = rows[0]
+      if (!anexo) throw new TRPCError({ code: 'NOT_FOUND', message: 'Anexo não encontrado' })
+      await pool.query(`DELETE FROM fin_anexo WHERE id = ?`, [input.id])
+      await registrarAuditoria(ctx.db, ctx, { acao: 'DELETE', entidade: 'fin_anexo', entidadeId: input.id, dadosAntes: anexo })
+      return { ok: true }
+    }),
+})
+
 // ─── ROUTER PRINCIPAL ─────────────────────────────────────────────────────────
 
 export const finRouter = router({
@@ -3496,4 +3549,5 @@ export const finRouter = router({
   auditoria:     auditoriaRouter,
   periodo:       periodoRouter,
   conciliacao:   conciliacaoRouter,
+  anexo:         anexoRouter,
 })

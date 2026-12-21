@@ -2907,6 +2907,140 @@ app.get('/os-anexo/:id', async (req, res) => {
   }
 })
 
+// ── AGF: anexos de lançamento (comprovante, boleto, nota fiscal…) ─────────────
+// Mesmo padrão de os_anexo: binário em MEDIUMBLOB, lido/gravado com SQL cru,
+// fora do schema Drizzle. Ligado ao título (lançamento); parcela_id opcional
+// diz a que parcela o arquivo se refere (ex.: comprovante anexado na baixa).
+app.get('/run-migration-fin-anexo', async (_, res) => {
+  try {
+    const mysql2 = await import('mysql2/promise')
+    const conn = await mysql2.createConnection(process.env.DATABASE_URL!)
+    await conn.execute(`
+      CREATE TABLE IF NOT EXISTS fin_anexo (
+        id            INT AUTO_INCREMENT PRIMARY KEY,
+        empresa_id    INT NOT NULL,
+        titulo_id     INT NOT NULL,
+        parcela_id    INT NULL,
+        categoria     VARCHAR(40) NOT NULL DEFAULT 'outro',
+        nome          VARCHAR(255) NOT NULL,
+        tipo_mime     VARCHAR(100) NOT NULL DEFAULT 'application/octet-stream',
+        tamanho       INT NOT NULL DEFAULT 0,
+        dados         MEDIUMBLOB NOT NULL,
+        usuario_id    INT NULL,
+        usuario_nome  VARCHAR(150) NULL,
+        created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_fin_anexo_titulo (titulo_id),
+        INDEX idx_fin_anexo_emp    (empresa_id)
+      )
+    `)
+    await conn.end()
+    res.json({ ok: true, message: 'Tabela fin_anexo criada (ou já existia)' })
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: e.message })
+  }
+})
+
+const CATEGORIAS_FIN_ANEXO = ['comprovante', 'boleto', 'nota_fiscal', 'recibo', 'contrato', 'outro']
+const uploadFinAnexo = multer({
+  storage: multer.memoryStorage(),
+  defParamCharset: 'utf8', // nome com acento chega certo (padrão do busboy é latin1)
+  limits: { fileSize: 15 * 1024 * 1024 }, // 15MB
+  fileFilter: (_, file, cb) => {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf', 'application/xml', 'text/xml']
+    cb(null, allowed.includes(file.mimetype))
+  },
+})
+
+/** Lê empresa/usuário do token (mesmo padrão — só decodifica — das outras rotas cruas). */
+function lerTokenFin(req: express.Request): { empresaId?: number; usuarioId: number; nome: string } {
+  const raw = (req.headers.authorization ?? '').replace('Bearer ', '').trim() || String(req.query.token ?? '')
+  try {
+    const p = JSON.parse(Buffer.from(raw.split('.')[1], 'base64').toString('utf-8'))
+    return { empresaId: p.empresaId, usuarioId: p.userId ?? 0, nome: p.nome ?? '' }
+  } catch { return { usuarioId: 0, nome: '' } }
+}
+
+app.post('/fin/titulo/:tituloId/anexo', uploadFinAnexo.single('arquivo'), async (req, res) => {
+  try {
+    const tituloId = parseInt(req.params.tituloId)
+    const { empresaId, usuarioId, nome: usuarioNome } = lerTokenFin(req)
+    if (!empresaId) { res.status(401).json({ ok: false, error: 'Não autorizado' }); return }
+    if (!req.file) { res.status(400).json({ ok: false, error: 'Arquivo não enviado ou tipo não permitido (JPG, PNG, PDF, XML)' }); return }
+
+    const categoria = CATEGORIAS_FIN_ANEXO.includes(String(req.body?.categoria)) ? String(req.body.categoria) : 'outro'
+    const parcelaId = req.body?.parcelaId ? parseInt(req.body.parcelaId) : null
+
+    // Foto de celular chega com 3-5 MB; o volume do MySQL é fixo (ver upload da OS).
+    let dados = req.file.buffer
+    let tipoMime = req.file.mimetype
+    let nomeFinal = req.file.originalname
+    if (tipoMime.startsWith('image/') && tipoMime !== 'image/gif') {
+      try {
+        const sharp = (await import('sharp')).default
+        dados = await sharp(req.file.buffer)
+          .rotate()
+          .resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true })
+          .jpeg({ quality: 82, mozjpeg: true })
+          .toBuffer()
+        tipoMime = 'image/jpeg'
+        nomeFinal = nomeFinal.replace(/\.[^.]+$/, '') + '.jpg'
+      } catch (err) {
+        console.error('Falha ao comprimir imagem do anexo AGF, salvando original:', err)
+      }
+    }
+
+    const mysql2 = await import('mysql2/promise')
+    const conn = await mysql2.createConnection(process.env.DATABASE_URL!)
+    try {
+      const [tRows]: any = await conn.execute(
+        `SELECT id FROM fin_titulo WHERE id = ? AND empresa_id = ? LIMIT 1`, [tituloId, empresaId])
+      if (!tRows.length) { res.status(404).json({ ok: false, error: 'Lançamento não encontrado' }); return }
+      if (parcelaId) {
+        const [pRows]: any = await conn.execute(
+          `SELECT id FROM fin_parcela WHERE id = ? AND titulo_id = ? LIMIT 1`, [parcelaId, tituloId])
+        if (!pRows.length) { res.status(400).json({ ok: false, error: 'Parcela não pertence a este lançamento' }); return }
+      }
+      const [ins]: any = await conn.execute(
+        `INSERT INTO fin_anexo (empresa_id, titulo_id, parcela_id, categoria, nome, tipo_mime, tamanho, dados, usuario_id, usuario_nome)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [empresaId, tituloId, parcelaId, categoria, nomeFinal, tipoMime, dados.length, dados, usuarioId || null, usuarioNome || null])
+      await conn.execute(
+        `INSERT INTO fin_auditoria (empresa_id, usuario_id, usuario_nome, acao, entidade, entidade_id, dados_depois)
+         VALUES (?, ?, ?, 'CREATE', 'fin_anexo', ?, ?)`,
+        [empresaId, usuarioId || null, usuarioNome || null, ins.insertId,
+         JSON.stringify({ tituloId, parcelaId, categoria, nome: nomeFinal, tamanho: dados.length })])
+      res.json({ ok: true, id: ins.insertId, nome: nomeFinal, tipoMime, tamanho: dados.length })
+    } finally {
+      await conn.end()
+    }
+  } catch (e: any) {
+    console.error('Erro upload anexo AGF:', e)
+    res.status(500).json({ ok: false, error: e.message })
+  }
+})
+
+app.get('/fin-anexo/:id', async (req, res) => {
+  try {
+    const id = parseInt(req.params.id)
+    const { empresaId } = lerTokenFin(req)
+    if (!empresaId) { res.status(401).send('Não autorizado'); return }
+    const mysql2 = await import('mysql2/promise')
+    const conn = await mysql2.createConnection(process.env.DATABASE_URL!)
+    const [rows]: any = await conn.execute(
+      `SELECT nome, tipo_mime, dados FROM fin_anexo WHERE id = ? AND empresa_id = ? LIMIT 1`, [id, empresaId])
+    await conn.end()
+    const file = rows[0]
+    if (!file) { res.status(404).send('Arquivo não encontrado'); return }
+    const download = req.query.download === '1'
+    res.setHeader('Content-Type', file.tipo_mime)
+    res.setHeader('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(file.nome)}`)
+    res.setHeader('Cache-Control', 'private, max-age=3600')
+    res.send(file.dados)
+  } catch (e: any) {
+    res.status(500).send('Erro: ' + e.message)
+  }
+})
+
 // ── Servir PDF do termo de encerramento de OS ─────────────────────────────────
 app.get('/os-encerramento/:id/pdf', async (req, res) => {
   try {

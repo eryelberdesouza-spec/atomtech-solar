@@ -4,6 +4,7 @@
 
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { pessoasSelecionaveis, rotuloPessoa } from '../lib/pessoasAtivas'
+import { AnexosLancamento, ArquivosPendentes, enviarAnexosFin } from '../components/AnexosLancamento'
 import { trpc } from '../lib/trpc'
 import {
   PageWrapper, C, Btn, KpiCard, Table, Modal, Tabs,
@@ -468,6 +469,12 @@ export function ModalEditarLancamento({
               </p>
             )}
           </div>
+
+          <AnexosLancamento
+            tituloId={tituloId}
+            parcelas={parcelas}
+            onMudou={() => utils.fin.titulo.list.invalidate()}
+          />
         </>
       )}
     </Modal>
@@ -1335,6 +1342,17 @@ function TabLancamentos({ tipo }: { tipo: 'PAGAR' | 'RECEBER' }) {
                     }}
                   >🔗 rateio</span>
                 )}
+                {Number(r.qtdAnexos) > 0 && (
+                  <span
+                    onClick={() => setEditandoTituloId(r.tituloId)}
+                    title={`${r.qtdAnexos} arquivo(s) anexado(s) — clique para ver`}
+                    style={{
+                      display: 'inline-block', marginLeft: 6, cursor: 'pointer',
+                      fontSize: 9, fontWeight: 700, padding: '1px 6px', borderRadius: 8,
+                      background: C.warning + '20', color: C.warning, border: `1px solid ${C.warning}40`,
+                    }}
+                  >📎 {r.qtdAnexos}</span>
+                )}
                 {r.planoNome && (
                   <span style={{ display: 'block', color: C.textDim, fontSize: 11 }}>{r.planoNome}</span>
                 )}
@@ -1776,9 +1794,21 @@ function ModalNovoLancamento({
     { numero: 1, valor: 0, vencimento: '' }
   ])
   const [erro, setErro] = useState('')
+  const [arquivos, setArquivos] = useState<File[]>([])
+  const [catAnexo, setCatAnexo] = useState(tipo === 'PAGAR' ? 'boleto' : 'nota_fiscal')
+  const [enviandoAnexos, setEnviandoAnexos] = useState(false)
 
   const create = (trpc as any).fin.titulo.create.useMutation({
-    onSuccess,
+    onSuccess: async (res: any) => {
+      // Arquivos escolhidos no cadastro: envia depois que o título existe.
+      if (arquivos.length && res?.tituloId) {
+        setEnviandoAnexos(true)
+        const falhas = await enviarAnexosFin(res.tituloId, arquivos, catAnexo)
+        setEnviandoAnexos(false)
+        if (falhas.length) alert('Lançamento criado, mas alguns anexos não foram enviados:\n' + falhas.join('\n') + '\n\nAnexe de novo pelo ✏ Editar do lançamento.')
+      }
+      onSuccess()
+    },
     onError: (e: any) => {
       const msg: string = e.message ?? 'Erro ao criar lançamento'
       // Alerta de possível duplicata: pede confirmação e reenvia com ignorarDuplicata
@@ -1873,8 +1903,8 @@ function ModalNovoLancamento({
       footer={
         <>
           <Btn variant="ghost" onClick={onClose}>Cancelar</Btn>
-          <Btn disabled={create.isLoading} onClick={submit}>
-            {create.isLoading ? 'Salvando...' : `+ Criar a ${label}`}
+          <Btn disabled={create.isLoading || enviandoAnexos} onClick={submit}>
+            {enviandoAnexos ? 'Enviando anexos...' : create.isLoading ? 'Salvando...' : `+ Criar a ${label}`}
           </Btn>
         </>
       }
@@ -2006,6 +2036,12 @@ function ModalNovoLancamento({
         onChange={e => f('observacoes', e.target.value)}
         placeholder="Notas internas sobre este lançamento..."
       />
+
+      <ArquivosPendentes
+        titulo="📎 Anexos — boleto, nota fiscal… (opcional)"
+        arquivos={arquivos} setArquivos={setArquivos}
+        categoria={catAnexo} setCategoria={setCatAnexo}
+      />
     </Modal>
   )
 }
@@ -2083,9 +2119,22 @@ function ModalBaixa({ parcela, contas, onClose, onSuccess }: {
     taxaOperadora:  '',
   })
   const [erro, setErro] = useState('')
+  const [arquivos, setArquivos]   = useState<File[]>([])
+  const [catAnexo, setCatAnexo]   = useState('comprovante')
+  const [enviandoAnexos, setEnviandoAnexos] = useState(false)
 
   const baixar = (trpc as any).fin.parcela.baixar.useMutation({
-    onSuccess,
+    onSuccess: async () => {
+      // Comprovante escolhido na própria baixa: envia depois que a baixa gravou.
+      // Se algum arquivo falhar, a baixa já está feita — avisa e segue.
+      if (arquivos.length) {
+        setEnviandoAnexos(true)
+        const falhas = await enviarAnexosFin(parcela.tituloId, arquivos, catAnexo, parcela.parcelaId)
+        setEnviandoAnexos(false)
+        if (falhas.length) alert('Pagamento registrado, mas alguns anexos não foram enviados:\n' + falhas.join('\n') + '\n\nAnexe de novo pelo ✏ Editar do lançamento.')
+      }
+      onSuccess()
+    },
     onError: (e: any) => setErro(e.message ?? 'Erro ao registrar pagamento'),
   })
 
@@ -2153,8 +2202,8 @@ function ModalBaixa({ parcela, contas, onClose, onSuccess }: {
       footer={
         <>
           <Btn variant="ghost" onClick={onClose}>Cancelar</Btn>
-          <Btn variant="success" disabled={baixar.isLoading} onClick={submit}>
-            {baixar.isLoading ? 'Salvando...' : '✓ Confirmar Baixa'}
+          <Btn variant="success" disabled={baixar.isLoading || enviandoAnexos} onClick={submit}>
+            {enviandoAnexos ? 'Enviando anexos...' : baixar.isLoading ? 'Salvando...' : '✓ Confirmar Baixa'}
           </Btn>
         </>
       }
@@ -2274,6 +2323,14 @@ function ModalBaixa({ parcela, contas, onClose, onSuccess }: {
             </div>
           )}
         </div>
+      )}
+
+      {parcela.tituloId && (
+        <ArquivosPendentes
+          titulo="📎 Comprovante (opcional)"
+          arquivos={arquivos} setArquivos={setArquivos}
+          categoria={catAnexo} setCategoria={setCatAnexo}
+        />
       )}
     </Modal>
   )
