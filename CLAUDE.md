@@ -397,6 +397,7 @@ Sintoma: recibo de pagamento com o PIX antigo depois de o usuário trocar o PIX 
 - **Comprovante de pagamento/recebimento** (`gerarComprovantePdf.ts`, 17/12): fonte **Inter** (Google Fonts, pesos 400–900; Calibri de reserva), tamanhos ~20% maiores (corpo 13,5px, valores 14px, títulos 24px), rótulos em cinza mais escuro. Conferido renderizando no Edge.
 - **AGF publicado em 2026-12-17** (financeiro-two-mu.vercel.app): seletores sem inativos, toggle "Ver inativos" e fontes do comprovante. A CLI da Vercel agora está logada neste PC (conta eryelberdesouza-spec).
 - Sugestão em aberto: normalizar CPF/CNPJ (só dígitos) na checagem de duplicidade do `fin_pessoa`.
+- **Regressão desta mudança (achada 21/12)**: o ✏ Editar de **qualquer** lançamento deixava a tela preta (`Cannot read properties of null (reading 'pessoaId')`). No modal de edição o `form` começa `null` e é preenchido no `useEffect`; a linha nova `pessoasSelecionaveis(pessoas, form.pessoaId)` rodava antes disso. Corrigido com `form?.pessoaId`. Lição: no modal de edição, tudo o que lê `form` fora do JSX precisa tolerar `null`.
 
 ## AGF — notas técnicas importantes
 

@@ -286,7 +286,8 @@ export function ModalEditarLancamento({
 
   // No contexto de edição/vinculação mostramos TODAS as pessoas (sem filtrar por papel)
   // O filtro por isFornecedor/isCliente fica apenas na criação de novos lançamentos
-  const pessoasFiltradas = pessoasSelecionaveis(pessoas, form.pessoaId)
+  // form começa null (preenchido no useEffect quando o título carrega) — por isso o ?.
+  const pessoasFiltradas = pessoasSelecionaveis(pessoas, form?.pessoaId)
   const planosFiltrados  = planosContas.filter((p: any) => p.tipo === (tipo === 'PAGAR' ? 'DESPESA' : 'RECEITA') || p.tipo === 'FINANCEIRO' || p.tipo === 'TRANSFERENCIA')
   const label = tipo === 'PAGAR' ? 'Pagar' : 'Receber'
 
