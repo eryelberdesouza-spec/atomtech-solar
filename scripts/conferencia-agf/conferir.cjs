@@ -4,10 +4,9 @@
 // Depois: node scripts/conferencia-agf/planilha.cjs  → conferencia-agf/Conferencia-AGF-x-extratos.xlsx
 const fs = require('fs'); const path = require('path'); const mysql = require('mysql2/promise')
 
-const PASTAS = [
-  'H:/Meu Drive/1. ADMINISTRATIVO/5. CONTABILIDADE/BANCOS/INTER/2026',
-  'H:/Meu Drive/1. ADMINISTRATIVO/5. CONTABILIDADE/BANCOS/SICOOB',
-]
+// Desde dez/2026 os OFX ficam em subpastas (INTER/2026/OFX, SICOOB/2026/OFX…): varre tudo; o período vem de COBERTURA.
+const RAIZ = ['H:/Meu Drive/1. ADMINISTRATIVO/5. CONTABILIDADE/BANCOS/INTER', 'H:/Meu Drive/1. ADMINISTRATIVO/5. CONTABILIDADE/BANCOS/SICOOB']
+const andar = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? andar(path.join(d, e.name)) : [path.join(d, e.name)])
 // Período coberto pelos extratos de cada conta (Sicoob jun–out ainda sem OFX)
 const COBERTURA = { 1: ['2026-01-01', '2026-10-20'], 2: ['2026-01-01', '2026-10-20'] }
 const NOME = { 1: 'SICOOB', 2: 'INTER' }
@@ -31,8 +30,8 @@ const eq = (a, b) => Math.abs(a - b) < 0.005
 ;(async () => {
   // 1. Extrato (dedup por conta+fitid: há arquivos money/unix repetidos)
   const banco = new Map()
-  for (const p of PASTAS) for (const f of fs.readdirSync(p).filter(f => f.toLowerCase().endsWith('.ofx'))) {
-    for (const t of lerOfx(path.join(p, f))) {
+  for (const f of RAIZ.flatMap(andar).filter(f => f.toLowerCase().endsWith('.ofx'))) {
+    for (const t of lerOfx(f)) {
       const [ini, fim] = COBERTURA[t.conta]
       if (t.data < ini || t.data > fim) continue
       banco.set(t.conta + '|' + t.fitid, t)
