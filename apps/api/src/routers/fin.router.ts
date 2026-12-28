@@ -823,6 +823,40 @@ const pessoaRouter = router({
 
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
 
+// Pares de títulos suspeitos de duplicidade — fonte única do contador do painel
+// e da lista da Auditoria (antes cada um tinha uma regra e os números não batiam).
+// Mesmo tipo + valor + descrição + pessoa, emissão no mesmo dia ou no seguinte.
+// Fica de fora o par em que cada título está ligado a uma linha DIFERENTE do
+// extrato bancário: aí o banco comprova duas saídas/entradas reais (duas cotas
+// de consórcio, duas ARTs, duas tarifas no mesmo dia). Achado em 28/12/2026:
+// dos 42 pares do painel, 39 eram desse tipo.
+function sqlParesDuplicata(empId: number) {
+  return sql`
+    FROM fin_titulo a
+    JOIN fin_titulo b
+      ON b.empresa_id = a.empresa_id AND b.id > a.id
+      AND b.tipo = a.tipo
+      AND b.valor_original = a.valor_original
+      AND ABS(DATEDIFF(b.emissao, a.emissao)) <= 1
+      AND UPPER(TRIM(b.descricao)) = UPPER(TRIM(a.descricao))
+      AND (b.pessoa_id <=> a.pessoa_id)
+      AND b.ativo = 1
+    LEFT JOIN fin_pessoa pa ON pa.id = a.pessoa_id
+    LEFT JOIN fin_duplicata_ignorada ig
+      ON ig.empresa_id = a.empresa_id AND ig.titulo_id_a = a.id AND ig.titulo_id_b = b.id
+    WHERE a.empresa_id = ${empId} AND a.ativo = 1
+      AND NOT (
+        EXISTS (SELECT 1 FROM fin_conciliacao c1 JOIN fin_parcela p1 ON p1.id = c1.parcela_id WHERE p1.titulo_id = a.id)
+        AND EXISTS (SELECT 1 FROM fin_conciliacao c2 JOIN fin_parcela p2 ON p2.id = c2.parcela_id WHERE p2.titulo_id = b.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM fin_conciliacao c1 JOIN fin_parcela p1 ON p1.id = c1.parcela_id
+          JOIN fin_conciliacao c2 ON c2.linha_id = c1.linha_id JOIN fin_parcela p2 ON p2.id = c2.parcela_id
+          WHERE p1.titulo_id = a.id AND p2.titulo_id = b.id
+        )
+      )
+  `
+}
+
 const dashboardRouter = router({
   resumo: protectedProcedure.query(async ({ ctx }) => {
     const empId = ctx.usuario.empresaId
@@ -869,26 +903,23 @@ const dashboardRouter = router({
     const em7dias = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
     const vencendo7Dias = parcelas.filter((p: any) => venc(p) > hoje && venc(p) <= em7dias).length
 
-    // Duplicatas suspeitas: mesmo tipo+descrição+valor+pessoa emitidos no mesmo dia
-    // (ou dia seguinte). Janela curta de propósito — janelas maiores marcam despesas
-    // recorrentes legítimas (abastecimento, tarifas) como suspeitas.
+    // Duplicatas suspeitas (regra em sqlParesDuplicata). Janela curta de propósito —
+    // janelas maiores marcam despesas recorrentes legítimas como suspeitas. Pares já
+    // marcados como "não é duplicata" na Auditoria não contam.
     const dupRows = await ctx.db.execute(sql`
-      SELECT COUNT(*) AS n FROM fin_titulo a
-      JOIN fin_titulo b ON b.empresa_id = a.empresa_id AND b.id > a.id
-        AND b.tipo = a.tipo AND b.valor_original = a.valor_original
-        AND UPPER(TRIM(b.descricao)) = UPPER(TRIM(a.descricao))
-        AND (b.pessoa_id <=> a.pessoa_id)
-        AND ABS(DATEDIFF(b.emissao, a.emissao)) <= 1
-        AND b.ativo = 1
-      WHERE a.empresa_id = ${empId} AND a.ativo = 1
+      SELECT COUNT(*) AS n ${sqlParesDuplicata(empId)} AND ig.id IS NULL
     `) as any
     const dupArr: any[] = Array.isArray(dupRows) && Array.isArray(dupRows[0]) ? dupRows[0] : (Array.isArray(dupRows) ? dupRows : [])
     const duplicatasSuspeitas = Number(dupArr[0]?.n ?? 0)
 
-    // Propostas formalizadas ainda não importadas para o financeiro
+    // Propostas formalizadas ainda não importadas para o financeiro — mesmos critérios
+    // da tela de Propostas: arquivadas e modelos não contam (antes o painel mostrava
+    // "4 aguardando" com a lista vazia: eram as 4 arquivadas).
     const aguardRows = await ctx.db.execute(sql`
       SELECT COUNT(*) AS n FROM proposta p
       WHERE p.empresa_id = ${empId} AND p.status = 'aceita' AND p.contrato_formalizado = 1
+        AND COALESCE(p.fin_importacao_arquivada, 0) = 0
+        AND (p.is_template IS NULL OR p.is_template = 0)
         AND NOT EXISTS (SELECT 1 FROM fin_titulo t WHERE t.proposta_id = p.id AND t.empresa_id = ${empId})
     `) as any
     const aguardArr: any[] = Array.isArray(aguardRows) && Array.isArray(aguardRows[0]) ? aguardRows[0] : (Array.isArray(aguardRows) ? aguardRows : [])
@@ -3440,6 +3471,7 @@ const auditoriaRouter = router({
   duplicatas: protectedProcedure.query(async ({ ctx }) => {
     const empId = ctx.usuario.empresaId
 
+    // Mesma regra do contador do painel (sqlParesDuplicata).
     const rows = await ctx.db.execute(sql`
       SELECT
         a.id AS idA, b.id AS idB,
@@ -3447,19 +3479,7 @@ const auditoriaRouter = router({
         a.valor_original AS valor, a.emissao AS emissaoA, b.emissao AS emissaoB,
         pa.nome AS pessoaNome,
         ig.id AS ignoradoId
-      FROM fin_titulo a
-      JOIN fin_titulo b
-        ON b.empresa_id = a.empresa_id AND b.id > a.id
-        AND b.tipo = a.tipo
-        AND b.valor_original = a.valor_original
-        AND b.emissao = a.emissao
-        AND UPPER(TRIM(b.descricao)) = UPPER(TRIM(a.descricao))
-        AND (b.pessoa_id <=> a.pessoa_id)
-        AND b.ativo = 1
-      LEFT JOIN fin_pessoa pa ON pa.id = a.pessoa_id
-      LEFT JOIN fin_duplicata_ignorada ig
-        ON ig.empresa_id = a.empresa_id AND ig.titulo_id_a = a.id AND ig.titulo_id_b = b.id
-      WHERE a.empresa_id = ${empId} AND a.ativo = 1
+      ${sqlParesDuplicata(empId)}
       ORDER BY a.emissao DESC
     `) as any
     const arr: any[] = Array.isArray(rows) && Array.isArray(rows[0]) ? rows[0] : (Array.isArray(rows) ? rows : [])

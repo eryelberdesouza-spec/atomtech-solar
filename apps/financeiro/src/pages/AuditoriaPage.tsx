@@ -57,7 +57,7 @@ function DuplicatasSection() {
     <>
       <Alert type={pendentes > 0 ? 'warning' : 'info'}>
         {pendentes > 0
-          ? `⚠ ${pendentes} par(es) com mesma pessoa, valor, descrição e data — confira se não é lançamento duplicado.`
+          ? `⚠ ${pendentes} par(es) com mesma pessoa, valor e descrição no mesmo dia ou no seguinte, sem duas linhas do extrato que comprovem — confira se não é lançamento duplicado.`
           : 'Nenhuma possível duplicata encontrada no momento. ✓'}
         {' '}Sugestão: revise esta lista uma vez por semana.
       </Alert>

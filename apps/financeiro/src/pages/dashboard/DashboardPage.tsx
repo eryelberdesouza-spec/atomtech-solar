@@ -214,7 +214,7 @@ export function DashboardPage() {
             <Card accent="#E879F9" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 14 }}>
               <div style={{ fontSize: 28 }}>👯</div>
               <div><div style={{ color: '#E879F9', fontSize: 20, fontWeight: 800 }}>{r.duplicatasSuspeitas}</div>
-                <div style={{ color: C.textMuted, fontSize: 12 }}>possível(is) lançamento(s) duplicado(s) — mesma descrição e valor em até 7 dias</div></div>
+                <div style={{ color: C.textMuted, fontSize: 12 }}>possível(is) lançamento(s) duplicado(s) — mesma pessoa, descrição e valor no mesmo dia ou no seguinte, sem duas linhas no extrato que comprovem</div></div>
             </Card>
           )}
           {(r.propostasAguardandoImportacao ?? 0) > 0 && (
