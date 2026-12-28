@@ -20,6 +20,16 @@ Monorepo da Atom Tech (engenharia: energia solar, mobilidade elétrica, infraest
 - API: `git push origin main` basta.
 - Migrations: endpoints GET `/run-migration-*` na API do Railway.
 
+## Base regulatória (energia no Brasil e no DF) — consultar SEMPRE
+
+Antes de mexer em payback, Fio B, ECR, dimensionamento/potência instalada, baterias, recarga de VE,
+textos regulatórios de proposta/contrato ou responder dúvida sobre regras de energia, ler
+**`docs/regulatorio/base-regulatoria.md`** (situação em 28/12/2026; PDF do resumo na mesma pasta;
+skill `atomtech-base-regulatoria` no Claude). Itens **[CONFIRMAR]** exigem pesquisa antes de afirmar;
+artigo de lei só se cita depois de ler o texto oficial. O fim do arquivo lista as divergências
+atuais com o AGO (Fio B 100% em 2029, potência = soma dos inversores, nome do ECR, baterias) —
+pendentes de decisão do usuário. Revisão mensal da base: substituir o arquivo com nova data.
+
 ## Regras de desenvolvimento críticas
 - Rules of Hooks: NUNCA chamar hook React depois de early return.
 - Verificar online (browser) antes de reportar como pronto.
