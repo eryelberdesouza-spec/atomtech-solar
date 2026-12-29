@@ -29,6 +29,11 @@ export async function calcularSaldos(empresaId: number, ate?: string): Promise<{
      WHERE t.empresa_id = ? AND t.ativo = 1 AND p.status = 'PAGA'
        AND p.data_pagamento <= ?
        AND (c.data_saldo_inicial IS NULL OR p.data_pagamento >= c.data_saldo_inicial)
+       -- Venda financiada: a parte que o banco paga direto ao distribuidor (e o
+       -- kit correspondente) fica sem conta de propósito — o dinheiro nunca passa
+       -- pela Atom, então não é saldo. Sem isto o "Saldo Total" do painel somava
+       -- R$ 10,8 mil que não existem em conta nenhuma (achado em 29/12/2026).
+       AND NOT (p.conta_id IS NULL AND p.forma_pagamento = 'financiamento')
      GROUP BY p.conta_id`,
     [empresaId, limite],
   )

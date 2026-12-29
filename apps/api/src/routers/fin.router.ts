@@ -875,9 +875,14 @@ const dashboardRouter = router({
         valor:      finParcela.valor,
         vencimento: finParcela.vencimento,
         tipo:       finTitulo.tipo,
+        numero:     finParcela.numero,
+        tituloId:   finTitulo.id,
+        descricao:  finTitulo.descricao,
+        pessoaNome: finPessoa.nome,
       })
       .from(finParcela)
       .innerJoin(finTitulo, eq(finParcela.tituloId, finTitulo.id))
+      .leftJoin(finPessoa, eq(finTitulo.pessoaId, finPessoa.id))
       .where(and(
         eq(finTitulo.empresaId, empId),
         eq(finParcela.status, 'ABERTA'),
@@ -902,6 +907,25 @@ const dashboardRouter = router({
     const vencidos = parcelas.filter((p: any) => venc(p) < hoje).length
     const em7dias = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
     const vencendo7Dias = parcelas.filter((p: any) => venc(p) > hoje && venc(p) <= em7dias).length
+
+    // Lista por trás de cada contador do painel — o número sozinho misturava
+    // pagar e receber e não dizia quais eram (queixa do usuário em 29/12/2026).
+    const itemAlerta = (p: any) => ({
+      parcelaId:  p.parcelaId,
+      tituloId:   p.tituloId,
+      numero:     p.numero,
+      tipo:       p.tipo as 'PAGAR' | 'RECEBER',
+      valor:      Number(p.valor),
+      vencimento: venc(p),
+      descricao:  p.descricao,
+      pessoaNome: p.pessoaNome ?? null,
+    })
+    const porVencimento = (x: { vencimento: string }, y: { vencimento: string }) => x.vencimento.localeCompare(y.vencimento)
+    const alertasParcelas = {
+      vencidos:      parcelas.filter((p: any) => venc(p) < hoje).map(itemAlerta).sort(porVencimento),
+      vencendoHoje:  parcelas.filter((p: any) => venc(p) === hoje).map(itemAlerta),
+      vencendo7Dias: parcelas.filter((p: any) => venc(p) > hoje && venc(p) <= em7dias).map(itemAlerta).sort(porVencimento),
+    }
 
     // Duplicatas suspeitas (regra em sqlParesDuplicata). Janela curta de propósito —
     // janelas maiores marcam despesas recorrentes legítimas como suspeitas. Pares já
@@ -999,6 +1023,7 @@ const dashboardRouter = router({
       vencendoHoje,
       vencidos,
       vencendo7Dias,
+      alertasParcelas,
       duplicatasSuspeitas,
       propostasAguardandoImportacao,
       contasResume,

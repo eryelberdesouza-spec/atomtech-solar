@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   BarChart, Bar, LineChart, Line, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
@@ -20,6 +20,116 @@ function fmtMes(ym: string) {
 function fmtK(v: number) {
   if (Math.abs(v) >= 1000) return `R$${(v / 1000).toFixed(1)}k`
   return `R$${v.toFixed(0)}`
+}
+
+// ─── Alerta de parcelas com lista (ícone ⓘ) ──────────────────────────────────
+// O contador sozinho misturava contas a pagar e a receber e não dizia quais
+// eram. O ícone abre um balão com cada parcela por trás do número.
+
+type ItemAlerta = {
+  parcelaId: number; tituloId: number; numero: number
+  tipo: 'PAGAR' | 'RECEBER'; valor: number; vencimento: string
+  descricao: string; pessoaNome: string | null
+}
+
+function diasEntre(iso: string) {
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0)
+  const [y, m, d] = iso.split('-').map(Number)
+  return Math.round((new Date(y, m - 1, d).getTime() - hoje.getTime()) / 86400000)
+}
+
+function AlertaParcelasCard({ accent, icon, label, itens, count }: {
+  accent: string; icon: string; label: string; itens: ItemAlerta[] | undefined; count: number
+}) {
+  const [aberto, setAberto] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!aberto) return
+    const fechar = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setAberto(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setAberto(false) }
+    document.addEventListener('mousedown', fechar)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', fechar); document.removeEventListener('keydown', esc) }
+  }, [aberto])
+
+  const lista = itens ?? []
+  const receber = lista.filter(i => i.tipo === 'RECEBER')
+  const pagar   = lista.filter(i => i.tipo === 'PAGAR')
+  const soma = (xs: ItemAlerta[]) => xs.reduce((t, i) => t + i.valor, 0)
+  const partes = [
+    receber.length > 0 ? `${receber.length} a receber (${fmtBRLFull(soma(receber))})` : null,
+    pagar.length > 0   ? `${pagar.length} a pagar (${fmtBRLFull(soma(pagar))})`     : null,
+  ].filter(Boolean).join(' · ')
+
+  const grupo = (titulo: string, cor: string, xs: ItemAlerta[]) => xs.length === 0 ? null : (
+    <div style={{ marginBottom: 8 }}>
+      <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 0.6, textTransform: 'uppercase', color: cor, padding: '6px 12px 4px' }}>
+        {titulo} — {fmtBRLFull(soma(xs))}
+      </div>
+      {xs.map(i => {
+        const dias = diasEntre(i.vencimento)
+        const quando = dias < 0 ? `há ${-dias} dia${dias === -1 ? '' : 's'}` : dias === 0 ? 'hoje' : `em ${dias} dia${dias === 1 ? '' : 's'}`
+        return (
+          <div key={i.parcelaId} style={{ display: 'flex', gap: 10, padding: '7px 12px', borderTop: `1px solid ${C.border}`, alignItems: 'flex-start' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {i.pessoaNome ?? 'Sem pessoa'}
+              </div>
+              <div style={{ fontSize: 11, color: C.textMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={i.descricao}>
+                {i.descricao}
+              </div>
+            </div>
+            <div style={{ textAlign: 'right', flexShrink: 0 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: cor }}>{fmtBRLFull(i.valor)}</div>
+              <div style={{ fontSize: 10, color: C.textMuted }}>{fmtData(i.vencimento)} · {quando}</div>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <Card accent={accent} style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div style={{ fontSize: 28 }}>{icon}</div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ color: accent, fontSize: 20, fontWeight: 800 }}>{count}</div>
+          <div style={{ color: C.textMuted, fontSize: 12 }}>{label}</div>
+          {partes && <div style={{ color: C.text, fontSize: 11, marginTop: 2 }}>{partes}</div>}
+        </div>
+        {lista.length > 0 && (
+          <button
+            onClick={() => setAberto(a => !a)}
+            title="Ver quais são"
+            aria-label="Ver quais são as parcelas"
+            aria-expanded={aberto}
+            style={{
+              alignSelf: 'flex-start', width: 24, height: 24, borderRadius: 12, flexShrink: 0,
+              border: `1px solid ${accent}80`, background: aberto ? `${accent}30` : 'transparent',
+              color: accent, fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'Georgia, serif',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0,
+            }}
+          >i</button>
+        )}
+      </Card>
+      {aberto && (
+        <div role="dialog" style={{
+          position: 'absolute', top: 'calc(100% + 6px)', left: 0, right: 0, zIndex: 50,
+          background: C.bgMid, border: `1px solid ${accent}60`, borderRadius: 10,
+          boxShadow: '0 12px 32px rgba(0,0,0,0.5)', maxHeight: 360, overflowY: 'auto', minWidth: 300,
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px 4px' }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: C.text }}>{count} {label}</span>
+            <button onClick={() => setAberto(false)} aria-label="Fechar"
+              style={{ background: 'none', border: 'none', color: C.textMuted, cursor: 'pointer', fontSize: 14 }}>✕</button>
+          </div>
+          {grupo('A receber', '#34D399', receber)}
+          {grupo('A pagar', '#F87171', pagar)}
+        </div>
+      )}
+    </div>
+  )
 }
 
 const PERIODO_OPTS = [
@@ -190,25 +300,16 @@ export function DashboardPage() {
       {(r.vencendoHoje > 0 || r.vencidos > 0 || (r.vencendo7Dias ?? 0) > 0 || (r.duplicatasSuspeitas ?? 0) > 0 || (r.propostasAguardandoImportacao ?? 0) > 0) && (
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 24 }}>
           {r.vencidos > 0 && (
-            <Card accent="#F87171" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div style={{ fontSize: 28 }}>🚨</div>
-              <div><div style={{ color: '#F87171', fontSize: 20, fontWeight: 800 }}>{r.vencidos}</div>
-                <div style={{ color: C.textMuted, fontSize: 12 }}>parcela(s) vencidas em aberto</div></div>
-            </Card>
+            <AlertaParcelasCard accent="#F87171" icon="🚨" count={r.vencidos}
+              label="parcela(s) vencidas em aberto" itens={(r as any).alertasParcelas?.vencidos} />
           )}
           {r.vencendoHoje > 0 && (
-            <Card accent="#FBBF24" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div style={{ fontSize: 28 }}>⏰</div>
-              <div><div style={{ color: '#FBBF24', fontSize: 20, fontWeight: 800 }}>{r.vencendoHoje}</div>
-                <div style={{ color: C.textMuted, fontSize: 12 }}>parcela(s) vencendo hoje</div></div>
-            </Card>
+            <AlertaParcelasCard accent="#FBBF24" icon="⏰" count={r.vencendoHoje}
+              label="parcela(s) vencendo hoje" itens={(r as any).alertasParcelas?.vencendoHoje} />
           )}
           {(r.vencendo7Dias ?? 0) > 0 && (
-            <Card accent="#FB923C" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div style={{ fontSize: 28 }}>📅</div>
-              <div><div style={{ color: '#FB923C', fontSize: 20, fontWeight: 800 }}>{r.vencendo7Dias}</div>
-                <div style={{ color: C.textMuted, fontSize: 12 }}>parcela(s) vencendo em 7 dias</div></div>
-            </Card>
+            <AlertaParcelasCard accent="#FB923C" icon="📅" count={r.vencendo7Dias ?? 0}
+              label="parcela(s) vencendo em 7 dias" itens={(r as any).alertasParcelas?.vencendo7Dias} />
           )}
           {(r.duplicatasSuspeitas ?? 0) > 0 && (
             <Card accent="#E879F9" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 14 }}>
