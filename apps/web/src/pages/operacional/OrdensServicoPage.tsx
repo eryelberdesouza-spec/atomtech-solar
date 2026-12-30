@@ -8,6 +8,7 @@ import { Spinner } from '../../components/ui'
 import { CadastroRapidoCliente } from '../../components/ui/CadastroRapidoCliente'
 import { TecnicoResponsavelPicker } from '../../components/TecnicoResponsavelPicker'
 import { useIsMobile } from '../../hooks/useIsMobile'
+import { servicoDaOS, contratoDaOS, textoBuscaOS } from '../../lib/osServico'
 
 const STATUS_OS = [
   { id: 'aberta',       label: 'Aberta',       color: '#58A6FF', icon: '📋' },
@@ -672,8 +673,13 @@ function OSCard({ os, onClick, onAbrirEtiquetas, dragHandleProps, isDragging }: 
       <div style={{ fontSize: 13, fontWeight: 600, color: '#C8D8EC', marginBottom: 4, lineHeight: 1.3 }}>
         {os.clienteNome ?? '—'}
       </div>
-      {os.titulo && (
-        <div style={{ fontSize: 11, color: '#7488A8', marginBottom: 6 }}>{os.titulo}</div>
+      {(servicoDaOS(os) || contratoDaOS(os)) && (
+        <div style={{ fontSize: 11, color: '#9FB0C9', marginBottom: 6, lineHeight: 1.35 }} title={[contratoDaOS(os), servicoDaOS(os)].filter(Boolean).join(' · ')}>
+          {contratoDaOS(os) && (
+            <span style={{ fontFamily: 'monospace', fontSize: 10, color: '#58A6FF', marginRight: 6 }}>📄 {contratoDaOS(os)}</span>
+          )}
+          {servicoDaOS(os)}
+        </div>
       )}
       {os.resumoServico && (
         <div style={{
@@ -794,10 +800,7 @@ export function OrdensServicoPage() {
 
   const filtradas = lista.filter((o: any) =>
     (mostrarHistCanceladas || !(o.origem === 'historico' && o.status === 'cancelada'))
-    && (!busca
-    || o.numero?.toLowerCase().includes(busca.toLowerCase())
-    || o.clienteNome?.toLowerCase().includes(busca.toLowerCase())
-    || o.titulo?.toLowerCase().includes(busca.toLowerCase()))
+    && (!busca || textoBuscaOS(o).includes(busca.toLowerCase()))
   )
 
   const colunas = STATUS_OS.map(s => ({
@@ -961,7 +964,7 @@ export function OrdensServicoPage() {
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid #1E3050' }}>
-                {['Número', 'Cliente', 'Título', 'Técnico', 'Status', 'Progresso', 'Previsão'].map(h => (
+                {['Número', 'Cliente', 'Serviço / Contrato', 'Técnico', 'Status', 'Progresso', 'Previsão'].map(h => (
                   <th key={h} style={{ padding: '8px 12px', textAlign: 'left', fontSize: 10, color: '#7488A8', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
                 ))}
               </tr>
@@ -976,7 +979,10 @@ export function OrdensServicoPage() {
                     onMouseLeave={e => (e.currentTarget as HTMLTableRowElement).style.background = 'transparent'}>
                     <td style={{ padding: '10px 12px', fontFamily: 'monospace', fontSize: 12, color: status.color, fontWeight: 700 }}>{os.numero}</td>
                     <td style={{ padding: '10px 12px', fontSize: 13, color: '#C8D8EC' }}>{os.clienteNome ?? '—'}</td>
-                    <td style={{ padding: '10px 12px', fontSize: 12, color: '#7488A8' }}>{os.titulo ?? '—'}</td>
+                    <td style={{ padding: '10px 12px', fontSize: 12, color: '#9FB0C9' }}>
+                      <div>{servicoDaOS(os) ?? '—'}</div>
+                      {contratoDaOS(os) && <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#58A6FF' }}>{contratoDaOS(os)}</div>}
+                    </td>
                     <td style={{ padding: '10px 12px', fontSize: 12, color: '#7488A8' }}>{os.tecnicoResponsavel ?? '—'}</td>
                     <td style={{ padding: '10px 12px' }}><span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 12, background: status.color + '18', color: status.color }}>{status.icon} {status.label}</span></td>
                     <td style={{ padding: '10px 12px', width: 120 }}><ProgressBar feitos={os.marcosFeitos ?? 0} total={os.totalMarcos ?? 0} /></td>

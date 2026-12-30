@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, Link } from 'react-router-dom'
 import { trpc } from '../../lib/trpc'
 import { formatDate } from '../../lib/utils'
 import { Btn, Spinner, C } from '../../components/ui'
 import { useIsMobile } from '../../hooks/useIsMobile'
+import { servicoDaOS } from '../../lib/osServico'
 import { gerarHtmlEncerramento } from '../../lib/gerarDocumentoEncerramentoBrowser'
 import { gerarPdfBase64DoServidor } from '../../lib/baixarPdfServidor'
 import { TecnicoResponsavelPicker } from '../../components/TecnicoResponsavelPicker'
@@ -597,7 +598,14 @@ function AbaVisaoGeral({ os, osId, onRefresh, onShowModalMarco }: any) {
       {/* Coluna esquerda: Informações */}
       <div>
         <Section title="Informações da OS">
-          <InfoRow label="Proposta" value={os.propostaNome} mono />
+          {os.propostaId && os.propostaNome && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
+              <span style={{ fontSize: 11, color: '#7488A8', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Contrato</span>
+              <Link to={`/propostas/${os.propostaId}`} style={{ fontSize: 13, color: '#58A6FF', fontWeight: 500, fontFamily: 'monospace', textDecoration: 'none' }}
+                title="Abrir a proposta/contrato vinculado">{os.propostaNome} ↗</Link>
+            </div>
+          )}
+          <InfoRow label="Serviço" value={servicoDaOS(os)} />
           <InfoRow label="Cliente" value={os.clienteNome} />
           {os.clienteTelefone && <InfoRow label="Telefone" value={os.clienteTelefone} />}
           {os.clienteEmail && <InfoRow label="E-mail" value={os.clienteEmail} />}
@@ -1320,8 +1328,11 @@ export function OrdemServicoDetailPage() {
             </div>
             <div style={{ color: '#C8D8EC', fontSize: isMobile ? 12 : 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {os.clienteNome ?? '—'}
-              {!isMobile && os.titulo && <span style={{ color: '#7488A8', fontWeight: 400, marginLeft: 8 }}>· {os.titulo}</span>}
+              {!isMobile && servicoDaOS(os) && <span style={{ color: '#7488A8', fontWeight: 400, marginLeft: 8 }}>· {servicoDaOS(os)}</span>}
             </div>
+            {isMobile && servicoDaOS(os) && (
+              <div style={{ color: '#7488A8', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{servicoDaOS(os)}</div>
+            )}
           </div>
 
           {/* Pipeline de status — só desktop (pendência mapeia na posição de Em Execução, é um desvio dela) */}
