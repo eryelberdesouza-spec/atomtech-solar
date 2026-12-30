@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useParams, useNavigate } from 'react-router-dom'
 import { trpc } from '../../lib/trpc'
 import { formatDate } from '../../lib/utils'
 import { Btn, Spinner, C } from '../../components/ui'
@@ -382,12 +382,10 @@ function Section({ title, children, action }: { title: string; children: React.R
   )
 }
 
-// A proposta comercial (valores, condições, margem) não é para o técnico em
-// campo — o link para ela só aparece para administrador. A equipe de campo vê o
-// número do contrato e o quadro "O que vamos entregar", que vem sem preço.
-function podeVerProposta(): boolean {
-  try { return JSON.parse(localStorage.getItem('atomtech_usuario') || '{}')?.role === 'admin' } catch { return false }
-}
+// A proposta comercial (valores, condições, margem) não é aberta a partir do
+// Operacional — nem para administrador (decisão do usuário em 30/12/2026). A OS
+// mostra só o número do contrato e o quadro "O que vamos entregar", sem preço;
+// quem precisa da proposta vai pelo menu Propostas.
 
 function EscopoEntrega({ escopo }: { escopo?: { origem: string; texto: string } | null }) {
   if (!escopo?.texto) return null
@@ -627,14 +625,7 @@ function AbaVisaoGeral({ os, osId, onRefresh, onShowModalMarco }: any) {
       {/* Coluna esquerda: Informações */}
       <div>
         <Section title="Informações da OS">
-          {os.propostaId && os.propostaNome && !podeVerProposta() && <InfoRow label="Contrato" value={os.propostaNome} mono />}
-          {os.propostaId && os.propostaNome && podeVerProposta() && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
-              <span style={{ fontSize: 11, color: '#7488A8', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Contrato</span>
-              <Link to={`/propostas/${os.propostaId}`} style={{ fontSize: 13, color: '#58A6FF', fontWeight: 500, fontFamily: 'monospace', textDecoration: 'none' }}
-                title="Abrir a proposta/contrato vinculado">{os.propostaNome} ↗</Link>
-            </div>
-          )}
+          <InfoRow label="Contrato" value={os.propostaNome} mono />
           <InfoRow label="Serviço" value={servicoDaOS(os)} />
           <InfoRow label="Cliente" value={os.clienteNome} />
           {os.clienteTelefone && <InfoRow label="Telefone" value={os.clienteTelefone} />}
