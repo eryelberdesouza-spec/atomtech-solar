@@ -1375,7 +1375,10 @@ const DEFAULT_CONSIDERACOES_PREVIEW = `- **Atendimento:** Horário comercial, se
 - **Garantia:** 90 dias contra defeitos de execução.
 - **Horário Comercial:** Serviços noturnos ou fins de semana cobrados à parte.`
 
-function TabBlocos({ blocos, propostaId, textos }: any) {
+// ocultarTipos: blocos que não se aplicam a este tipo de proposta e não devem
+// nem aparecer para ligar/desligar (ex.: Regulamentação em proposta de serviço,
+// que é texto de energia fotovoltaica e o PDF de serviço não imprime).
+function TabBlocos({ blocos, propostaId, textos, ocultarTipos }: any) {
   const utils = trpc.useUtils()
   const updateBlocos = trpc.proposta.updateBlocos.useMutation({
     onSuccess: () => utils.proposta.byId.invalidate({ id: propostaId }),
@@ -1423,8 +1426,9 @@ function TabBlocos({ blocos, propostaId, textos }: any) {
     setEditandoId(null)
   }
 
-  const ativos   = estado.filter(b => b.ativo).length
-  const inativos = estado.length - ativos
+  const visiveis = estado.filter(b => !(ocultarTipos ?? []).includes(b.tipoBloco))
+  const ativos   = visiveis.filter(b => b.ativo).length
+  const inativos = visiveis.length - ativos
 
   return (
     <div>
@@ -1437,6 +1441,7 @@ function TabBlocos({ blocos, propostaId, textos }: any) {
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {estado.map((b, i) => {
+          if ((ocultarTipos ?? []).includes(b.tipoBloco)) return null
           const isConsideracoes = b.tipoBloco === 'consideracoes_gerais'
           const isEscopoEntregas = b.tipoBloco === 'escopo_entregas'
           const isMultiselect = BLOCOS_MULTISELECT.has(b.tipoBloco)
@@ -2550,7 +2555,7 @@ function PropostaDetailPageInner() {
           <>
             {tab === 'itens'    && <TabItensServico itens={itensServico ?? []} propostaId={propostaId} tituloServico={proposta.tituloServico} />}
             {tab === 'pagamento' && <TabPagamento condicoes={condicoesComerciais} propostaId={propostaId} isServico={true} valorReferencia={itensServico?.reduce((s: number, i: any) => s + Number(i.valorTotal), 0)} />}
-            {tab === 'blocos'    && <TabBlocos blocos={blocos} propostaId={propostaId} textos={(() => { const t: Record<string, any> = {}; if (textosData) { (textosData as any[]).forEach((x: any) => { t[x.chave] = x }); } return t })()} />}
+            {tab === 'blocos'    && <TabBlocos blocos={blocos} propostaId={propostaId} ocultarTipos={['regulamentacao']} textos={(() => { const t: Record<string, any> = {}; if (textosData) { (textosData as any[]).forEach((x: any) => { t[x.chave] = x }); } return t })()} />}
           </>
         ) : (
           <>

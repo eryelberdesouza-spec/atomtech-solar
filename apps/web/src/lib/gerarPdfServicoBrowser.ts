@@ -546,10 +546,12 @@ export function gerarHtmlServico(data: any, opts: { autoPrint?: boolean; serverS
     const txt = textoBloco(blocos, 'como_funciona', textos ?? {}, 'como_funciona')
     secComoFunciona = sec('Como Funciona', renderTexto(txt) || '<p>Informações sobre o funcionamento do serviço proposto.</p>')
   }
-  if (temReg) {
-    const txt = textoBloco(blocos, 'regulamentacao', textos ?? {}, 'regulamentacao')
-    secRegulamentacao = sec('Regulamentação', renderTexto(txt) || '<p>O serviço é prestado em conformidade com as normas técnicas e legislação vigente aplicáveis.</p>')
-  }
+  // Regulamentação NÃO sai em proposta de serviço (decisão do usuário em
+  // 30/12/2026): o texto institucional desta chave trata de geração
+  // distribuída (Fio B, ECR, SCEE) e só vale para energia fotovoltaica. Antes
+  // saía em proposta sem blocos (blocoAtivo devolve true quando a lista está
+  // vazia) ou com o bloco ligado à mão — uma proposta de SPDA falando de Fio B.
+  void temReg
 
   // Fornecedores
   let secFornecedores = ''
