@@ -181,6 +181,70 @@ const marcoUpdateInput = z.object({
 
 // ─── Router ──────────────────────────────────────────────────────────
 
+
+// Texto "o que vamos entregar" de um contrato, sem nenhum valor comercial.
+// Ordem: bloco escopo_entregas da proposta (texto próprio ou o padrão da
+// empresa) → descrições dos itens de serviço → equipamentos do kit.
+async function escopoEntregaContrato(pool: any, propostaId: number, empresaId: number): Promise<{ origem: 'entregas' | 'itens' | 'equipamentos'; texto: string } | null> {
+  try {
+    const [blocos]: any = await pool.execute(
+      `SELECT tipo_bloco AS tipo, ativo, texto_override AS texto FROM bloco_proposta WHERE proposta_id = ?`,
+      [propostaId],
+    )
+    const lista = blocos as any[]
+    const bloco = lista.find(b => b.tipo === 'escopo_entregas')
+    // Mesma regra do PDF: proposta sem blocos mostra tudo; com blocos, só os ativos
+    const ativo = lista.length === 0 || (bloco && Number(bloco.ativo) === 1)
+    if (ativo) {
+      let texto: string = (bloco?.texto ?? '').trim()
+      if (!texto) {
+        const [pad]: any = await pool.execute(
+          `SELECT conteudo FROM texto_institucional WHERE empresa_id = ? AND chave = 'escopo_entregas' ORDER BY versao DESC LIMIT 1`,
+          [empresaId],
+        )
+        texto = String((pad as any[])[0]?.conteudo ?? '').trim()
+      }
+      if (texto) return { origem: 'entregas', texto }
+    }
+
+    const [itens]: any = await pool.execute(
+      `SELECT descricao, quantidade, unidade FROM item_servico_proposta WHERE proposta_id = ? ORDER BY ordem, id`,
+      [propostaId],
+    )
+    if ((itens as any[]).length) {
+      const texto = (itens as any[]).map(i => {
+        const q = Number(i.quantidade)
+        const qtd = q && q !== 1 ? ` (${q.toLocaleString('pt-BR')} ${i.unidade ?? ''})`.replace(/ \)/, ')') : ''
+        return `- ${String(i.descricao ?? '').trim()}${qtd}`
+      }).join('\n')
+      return { origem: 'itens', texto }
+    }
+
+    const [equip]: any = await pool.execute(
+      `SELECT tipo, fabricante, modelo, potencia_wp AS potenciaWp, capacidade_kwh AS capacidadeKwh, quantidade
+       FROM equipamento_proposta WHERE proposta_id = ? ORDER BY ordem, id`,
+      [propostaId],
+    )
+    if ((equip as any[]).length) {
+      const ROTULO: Record<string, string> = {
+        modulo: 'Módulo fotovoltaico', inversor: 'Inversor', microinversor: 'Microinversor', otimizador: 'Otimizador',
+        estrutura: 'Estrutura de fixação', cabo: 'Cabos', bateria: 'Bateria', wallbox: 'Carregador veicular (wallbox)', outros: 'Item',
+      }
+      const texto = (equip as any[]).map(e => {
+        const espec = e.tipo === 'bateria' && e.capacidadeKwh ? ` ${Number(e.capacidadeKwh).toLocaleString('pt-BR')} kWh`
+          : e.potenciaWp ? (e.tipo === 'modulo' ? ` ${e.potenciaWp} Wp` : ` ${(Number(e.potenciaWp) / 1000).toLocaleString('pt-BR')} kW`) : ''
+        const marca = [e.fabricante, e.modelo].filter(Boolean).join(' ')
+        return `- ${e.quantidade} × ${ROTULO[e.tipo] ?? e.tipo}${espec}${marca ? ' — ' + marca : ''}`
+      }).join('\n')
+      return { origem: 'equipamentos', texto }
+    }
+    return null
+  } catch {
+    // Informação de apoio: nunca derruba a abertura da OS
+    return null
+  }
+}
+
 export const osRouter = router({
 
   // ── Lista OS da empresa ─────────────────────────────────────────
@@ -338,8 +402,15 @@ export const osRouter = router({
         [input.id],
       )
 
+      // O que o contrato promete entregar — para o técnico em campo, que NÃO deve
+      // ver a proposta comercial (valores, condições). Vem do bloco "O que Propomos
+      // Entregar"; sem ele, a lista de itens do serviço; sem ela, o kit (FV).
+      // Nunca leva preço.
+      const escopo = os.propostaId ? await escopoEntregaContrato(pool, Number(os.propostaId), ctx.usuario.empresaId) : null
+
       return {
         ...os,
+        escopoEntrega:  escopo,
         temAgendamento: Number(os.temAgendamento) === 1,
         marcos:         marcos as any[],
         agendamentos:   agendamentos as any[],

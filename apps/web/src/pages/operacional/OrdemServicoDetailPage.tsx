@@ -382,6 +382,34 @@ function Section({ title, children, action }: { title: string; children: React.R
   )
 }
 
+// A proposta comercial (valores, condições, margem) não é para o técnico em
+// campo — o link para ela só aparece para administrador. A equipe de campo vê o
+// número do contrato e o quadro "O que vamos entregar", que vem sem preço.
+function podeVerProposta(): boolean {
+  try { return JSON.parse(localStorage.getItem('atomtech_usuario') || '{}')?.role === 'admin' } catch { return false }
+}
+
+function EscopoEntrega({ escopo }: { escopo?: { origem: string; texto: string } | null }) {
+  if (!escopo?.texto) return null
+  // Mesmo formato do PDF: uma linha por item; "- " no começo vira marcador e
+  // **negrito** é respeitado.
+  const linhas = escopo.texto.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+  const negrito = (t: string) => t.split(/(\*\*[^*]+\*\*)/g).map((p, i) =>
+    /^\*\*[^*]+\*\*$/.test(p) ? <strong key={i} style={{ color: '#C8D8EC' }}>{p.slice(2, -2)}</strong> : <span key={i}>{p}</span>)
+  return (
+    <div style={{ background: '#111D2E', border: '1px solid #3EBB7A40', borderRadius: 12, padding: '12px 16px', marginBottom: 14 }}>
+      <div style={{ fontSize: 11, fontWeight: 700, color: '#3EBB7A', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 8 }}>
+        📋 O que vamos entregar{escopo.origem === 'equipamentos' ? ' — equipamentos do contrato' : ''}
+      </div>
+      <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 5 }}>
+        {linhas.map((l, i) => (
+          <li key={i} style={{ fontSize: 13, color: '#9FB0C9', lineHeight: 1.45 }}>{negrito(l.replace(/^[-•]\s*/, ''))}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function InfoRow({ label, value, mono }: { label: string; value?: string | null; mono?: boolean }) {
   if (!value) return null
   return (
@@ -594,11 +622,13 @@ function AbaVisaoGeral({ os, osId, onRefresh, onShowModalMarco }: any) {
   return (
     <>
     <BlocoServicoCampo os={os} osId={osId} onRefresh={onRefresh} />
+    <EscopoEntrega escopo={os.escopoEntrega} />
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
       {/* Coluna esquerda: Informações */}
       <div>
         <Section title="Informações da OS">
-          {os.propostaId && os.propostaNome && (
+          {os.propostaId && os.propostaNome && !podeVerProposta() && <InfoRow label="Contrato" value={os.propostaNome} mono />}
+          {os.propostaId && os.propostaNome && podeVerProposta() && (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
               <span style={{ fontSize: 11, color: '#7488A8', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Contrato</span>
               <Link to={`/propostas/${os.propostaId}`} style={{ fontSize: 13, color: '#58A6FF', fontWeight: 500, fontFamily: 'monospace', textDecoration: 'none' }}
